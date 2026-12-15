@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>机械启元客户端性能数据报告（PC / 安卓 / iOS）</title>
+<style>
+  :root{
+    --bg:#0b1020; --bg2:#0e1428; --panel:#141b31; --panel2:#1a2340;
+    --line:#26304f; --text:#e8eef9; --muted:#93a1bd; --dim:#6b7a99;
+    --cyan:#4cc9f0; --teal:#38e1d4; --orange:#ffb454; --red:#ff6b6b;
+    --green:#4ade80; --purple:#a78bfa; --blue:#60a5fa;
+    --radius:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{background:var(--bg);color:var(--text);font-family:"PingFang SC","Microsoft YaHei","Segoe UI",system-ui,-apple-system,sans-serif;line-height:1.7;font-size:15px}
+  a{color:var(--cyan);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 24px}
+  header.hero{background:linear-gradient(135deg,#0d1733 0%,#101a3a 55%,#0f2246 100%);border-bottom:1px solid var(--line);padding:52px 0 34px;position:relative;overflow:hidden}
+  header.hero::before{content:"";position:absolute;width:520px;height:520px;border-radius:50%;background:radial-gradient(circle,rgba(76,201,240,.14),transparent 65%);top:-220px;right:-120px}
+  header.hero::after{content:"";position:absolute;width:380px;height:380px;border-radius:50%;background:radial-gradient(circle,rgba(255,180,84,.10),transparent 65%);bottom:-200px;left:-100px}
+  .hero-inner{position:relative;z-index:1}
+  .badge{display:inline-block;font-size:12.5px;letter-spacing:2px;color:var(--teal);border:1px solid rgba(56,225,212,.35);background:rgba(56,225,212,.08);border-radius:999px;padding:3px 14px;margin-bottom:16px}
+  h1{font-size:34px;font-weight:700;letter-spacing:.5px}
+  h1 small{display:block;font-size:15px;color:var(--muted);font-weight:400;margin-top:10px;letter-spacing:0}
+  .meta{margin-top:18px;display:flex;flex-wrap:wrap;gap:10px}
+  .meta span{font-size:12.5px;color:var(--muted);background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:8px;padding:4px 12px}
+  nav.toc{position:sticky;top:0;z-index:50;background:rgba(11,16,32,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+  nav.toc .wrap{display:flex;gap:4px;overflow-x:auto;padding:10px 24px;scrollbar-width:none}
+  nav.toc .wrap::-webkit-scrollbar{display:none}
+  nav.toc a{white-space:nowrap;color:var(--muted);font-size:13.5px;padding:6px 13px;border-radius:8px;transition:.2s}
+  nav.toc a:hover{color:var(--text);background:rgba(255,255,255,.06);text-decoration:none}
+  nav.toc a.act{color:#0b1020;background:var(--cyan);font-weight:600}
+  main{padding:36px 0 20px}
+  section{margin-bottom:46px;scroll-margin-top:64px}
+  .sec-head{display:flex;align-items:baseline;gap:14px;margin-bottom:20px}
+  .sec-head .no{font-size:13px;color:var(--teal);font-weight:700;letter-spacing:1px;border:1px solid rgba(56,225,212,.4);border-radius:8px;padding:2px 10px;background:rgba(56,225,212,.07)}
+  .sec-head h2{font-size:23px;font-weight:700}
+  .sec-head .sub{font-size:13px;color:var(--dim)}
+  .grid{display:grid;gap:16px}
+  .kpi-grid{grid-template-columns:repeat(auto-fit,minmax(255px,1fr))}
+  .card{background:linear-gradient(160deg,var(--panel) 0%,var(--bg2) 100%);border:1px solid var(--line);border-radius:var(--radius);padding:20px 22px}
+  .kpi .label{font-size:13px;color:var(--muted)}
+  .kpi .value{font-size:26px;font-weight:700;margin:6px 0 4px;color:#fff}
+  .kpi .value em{font-style:normal;font-size:14.5px;color:var(--muted);font-weight:500}
+  .kpi .foot{font-size:12.5px;color:var(--dim)}
+  .kpi.c-cyan .value{color:var(--cyan)} .kpi.c-green .value{color:var(--green)}
+  .kpi.c-orange .value{color:var(--orange)} .kpi.c-teal .value{color:var(--teal)}
+  .kpi.c-red .value{color:var(--red)} .kpi.c-purple .value{color:var(--purple)}
+  .tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);background:var(--bg2)}
+  table{width:100%;border-collapse:collapse;font-size:13.8px;min-width:640px}
+  thead th{background:var(--panel2);color:var(--muted);font-weight:600;text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);white-space:nowrap}
+  tbody td{padding:10px 14px;border-bottom:1px solid rgba(38,48,79,.55);vertical-align:top}
+  tbody tr:last-child td{border-bottom:none}
+  tbody tr:hover td{background:rgba(76,201,240,.045)}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .good{color:var(--green);font-weight:600} .bad{color:var(--red);font-weight:600}
+  .warn{color:var(--orange);font-weight:600}
+  .tag{display:inline-block;font-size:11.5px;padding:1px 9px;border-radius:999px;border:1px solid;white-space:nowrap}
+  .tag.g{color:var(--green);border-color:rgba(74,222,128,.4);background:rgba(74,222,128,.08)}
+  .tag.o{color:var(--orange);border-color:rgba(255,180,84,.4);background:rgba(255,180,84,.08)}
+  .tag.b{color:var(--cyan);border-color:rgba(76,201,240,.4);background:rgba(76,201,240,.08)}
+  .tag.r{color:var(--red);border-color:rgba(255,107,107,.4);background:rgba(255,107,107,.08)}
+  .tag.p{color:var(--purple);border-color:rgba(167,139,250,.4);background:rgba(167,139,250,.08)}
+  .chart{background:linear-gradient(160deg,var(--panel) 0%,var(--bg2) 100%);border:1px solid var(--line);border-radius:var(--radius);padding:22px 24px 18px}
+  .chart h3{font-size:15.5px;font-weight:600;margin-bottom:4px}
+  .chart .note{font-size:12.5px;color:var(--dim);margin-bottom:16px}
+  .chart-grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(430px,1fr))}
+  .vbars{display:flex;align-items:flex-end;gap:22px;height:230px;padding:0 6px;border-bottom:2px solid var(--line);position:relative}
+  .vgroup{flex:1;display:flex;align-items:flex-end;gap:7px;height:100%;justify-content:center}
+  .vbar{flex:1;max-width:58px;border-radius:6px 6px 0 0;position:relative;min-width:18px}
+  .vbar .v{position:absolute;top:-24px;left:50%;transform:translateX(-50%);font-size:12.5px;font-weight:700;white-space:nowrap}
+  .vbar.b1{background:linear-gradient(180deg,var(--cyan),#2563eb)}
+  .vbar.b2{background:linear-gradient(180deg,#8b9bb8,#4a5a7c)}
+  .vbar.b3{background:linear-gradient(180deg,var(--teal),#0e9488)}
+  .vbar.bo{background:linear-gradient(180deg,var(--orange),#c2703c)}
+  .vbar.br{background:linear-gradient(180deg,var(--red),#a13b3b)}
+  .vbar.bg2{background:linear-gradient(180deg,var(--green),#177a48)}
+  .xlabels{display:flex;gap:22px;margin-top:8px}
+  .xlabels .xl{flex:1;text-align:center;font-size:12.5px;color:var(--muted)}
+  .legend{display:flex;gap:18px;margin-top:14px;flex-wrap:wrap}
+  .legend span{font-size:12.5px;color:var(--muted);display:inline-flex;align-items:center;gap:6px}
+  .dot{width:10px;height:10px;border-radius:3px;display:inline-block}
+  .hbars{display:flex;flex-direction:column;gap:11px}
+  .hbar-row{display:grid;grid-template-columns:190px 1fr 96px;align-items:center;gap:12px}
+  .hbar-row .hl{font-size:13px;color:var(--muted);text-align:right}
+  .hbar-row .track{background:rgba(255,255,255,.055);border-radius:6px;height:20px;overflow:hidden}
+  .hbar-row .fill{height:100%;border-radius:6px;background:linear-gradient(90deg,#1d6fa3,var(--cyan))}
+  .hbar-row .hv{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+  .hbar-row.f-top .fill{background:linear-gradient(90deg,#a13333,var(--red))}
+  .hbar-row.f-hi .fill{background:linear-gradient(90deg,#a1741f,var(--orange))}
+  .callout{border-left:3px solid var(--cyan);background:rgba(76,201,240,.06);border-radius:0 10px 10px 0;padding:14px 18px;margin:16px 0;font-size:14px}
+  .callout.warn{border-color:var(--orange);background:rgba(255,180,84,.06)}
+  .callout.good{border-color:var(--green);background:rgba(74,222,128,.06)}
+  .callout .t{font-weight:700;margin-bottom:4px}
+  .callout ul{margin:4px 0 0 18px}
+  .callout li{margin:2px 0}
+  .timeline{position:relative;padding-left:26px}
+  .timeline::before{content:"";position:absolute;left:7px;top:6px;bottom:6px;width:2px;background:var(--line)}
+  .tl-item{position:relative;padding:0 0 18px}
+  .tl-item::before{content:"";position:absolute;left:-24px;top:7px;width:10px;height:10px;border-radius:50%;background:var(--cyan);box-shadow:0 0 0 3px rgba(76,201,240,.18)}
+  .tl-item.red::before{background:var(--red);box-shadow:0 0 0 3px rgba(255,107,107,.18)}
+  .tl-item.green::before{background:var(--green);box-shadow:0 0 0 3px rgba(74,222,128,.18)}
+  .tl-item .d{font-size:12.5px;color:var(--teal);font-weight:700;letter-spacing:.5px}
+  .tl-item .h{font-weight:600;margin:2px 0}
+  .tl-item p{font-size:13.5px;color:var(--muted)}
+  .two-col{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media (max-width:900px){.two-col{grid-template-columns:1fr}.chart-grid{grid-template-columns:1fr}}
+  .src-list{font-size:13px;color:var(--muted)}
+  .src-list li{margin:7px 0}
+  .src-list .s{color:var(--dim);font-size:12px}
+  footer{border-top:1px solid var(--line);margin-top:30px;padding:26px 0 40px;color:var(--dim);font-size:12.5px;text-align:center}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap hero-inner">
+    <div class="badge">机械启元 · PROJECT X · 客户端 Client · PC / Android / iOS</div>
+    <h1>机械启元客户端性能数据报告
+      <small>覆盖 PC / 安卓 / iOS 三平台：据点实测 · 线上大盘（海外 CBT5 / 国内 CBT6 / 国服 OB2）· 机型专项 · 崩溃稳定性 · 渲染与 UI 优化专项 · 性能埋点体系</small>
+    </h1>
+    <div class="meta">
+      <span>报告日期：2026-12-02</span>
+      <span>数据窗口：2025-10 ~ 2026-11</span>
+      <span>数据来源：企业内部飞书文档 / 知识库 / 项目群聊记录</span>
+      <span>汇总：豆包 Agent · 与《机械启元DS性能数据报告》配套</span>
+    </div>
+  </div>
+</header>
+
+<nav class="toc">
+  <div class="wrap">
+    <a href="#summary" class="act">概览</a>
+    <a href="#baseline">性能目标</a>
+    <a href="#pc">PC 端</a>
+    <a href="#android">安卓端</a>
+    <a href="#ios">iOS 端</a>
+    <a href="#online">线上大盘</a>
+    <a href="#stability">稳定性</a>
+    <a href="#optim">优化专项</a>
+    <a href="#track">埋点体系</a>
+    <a href="#conclusion">结论建议</a>
+    <a href="#sources">数据来源</a>
+  </div>
+</nav>
+
+<main class="wrap">
+
+<!-- ============ 1 概览 ============ -->
+<section id="summary">
+  <div class="sec-head"><span class="no">01</span><h2>核心指标概览</h2><span class="sub">PC / 安卓 / iOS 三平台关键数据</span></div>
+  <div class="grid kpi-grid">
+    <div class="card kpi c-cyan">
+      <div class="label">PC 据点实测（GTX 1060 · 低 · 1080P）</div>
+      <div class="value">103.5 ~ 120.6 帧 <em>目标 60 全达标</em></div>
+      <div class="foot">P0 六大据点纯场景均值 113.6 · 2025-10-21 · 对比基线 60 FPS 富余近 2 倍</div>
+    </div>
+    <div class="card kpi c-teal">
+      <div class="label">移动端据点实测（865 · 极速 · 标清）</div>
+      <div class="value">56.4 ~ 60.0 帧 <em>目标 60 贴线达标</em></div>
+      <div class="foot">Galaxy Note20 · 11 个据点纯场景 / 带怪物双口径 · 屏幕刷新率上限 60</div>
+    </div>
+    <div class="card kpi c-green">
+      <div class="label">国内 CBT6 · A+ 档（默认设置）</div>
+      <div class="value">58.5 帧 <em>&lt;45 帧仅 3.37%</em></div>
+      <div class="foot">BaseZone 58.57 / WarZone 58.23 / GoldenRaid 58.4 · 基本符合预期 · 2026-03-17</div>
+    </div>
+    <div class="card kpi c-red">
+      <div class="label">国服 OB2 线上 · 常态低帧玩家占比</div>
+      <div class="value">21.54% <em>帧率曾跌至 &lt;25 帧</em></div>
+      <div class="foot">全屏 UI 场景更严峻：59.41% 玩家 &lt;25 帧 · 25% 玩家以约 20 帧操作 UI · 2026-11-18</div>
+    </div>
+    <div class="card kpi c-orange">
+      <div class="label">高刷档位未达预期（中位差 20 帧口径）</div>
+      <div class="value">120fps 档 81.16% <em>90fps 档 56.92%</em></div>
+      <div class="foot">国服 OB2 · 更严的 4 帧口径下 120fps 档达 87.60% · 高刷机型最明显</div>
+    </div>
+    <div class="card kpi c-purple">
+      <div class="label">瀑布渲染专项优化收益</div>
+      <div class="value">2 → 16 帧 <em>低端机实测</em></div>
+      <div class="foot">索尼 Xperia 10 III（骁龙 690）· 半透明 Overdraw 与粒子数量统一优化 · 2026-12</div>
+    </div>
+    <div class="card kpi c-red">
+      <div class="label">海外 CBT5 崩溃率（按用户数）</div>
+      <div class="value">1.96% <em>人均 2.27 次</em></div>
+      <div class="foot">TOP GPU：Adreno 650 / Mali-G610 MC6 / Adreno 640 · 需剔除 1.4.66 / 1.4.68 版本 · 2025-12</div>
+    </div>
+    <div class="card kpi c-green">
+      <div class="label">国服 OB2 开服日稳定性</div>
+      <div class="value">崩溃 0.18% <em>+ ANR 0.42%</em></div>
+      <div class="foot">含网络失败 3.54% 去重影响 4.06% 玩家 · 与 CBT5 相比量级显著改善 · 2026-11-18</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 2 性能目标基线 ============ -->
+<section id="baseline">
+  <div class="sec-head"><span class="no">02</span><h2>性能目标基线与实测达标情况</h2><span class="sub">据点性能数据统计 · 关宇维护</span></div>
+
+  <div class="two-col">
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:10px">移动端目标基线（5 档）</div>
+      <div class="tbl-wrap"><table style="min-width:0">
+        <thead><tr><th>档位</th><th>芯片 / 画质 / 分辨率</th><th class="num">目标帧率</th><th>测试设备</th></tr></thead>
+        <tbody>
+          <tr><td>1 档</td><td>骁龙 865 / 极速 / 标清</td><td class="num">60 FPS</td><td>Galaxy Note20（屏刷限 60）</td></tr>
+          <tr><td>2 档</td><td>骁龙 8G1 / 标准 / 标清</td><td class="num">60 FPS</td><td>一加 10 Pro</td></tr>
+          <tr><td>3 档</td><td>骁龙 8G3 / 标准 / 高清</td><td class="num">60 FPS</td><td>一加 12</td></tr>
+          <tr><td>4 档</td><td>骁龙 8G3 / 标准 / 标清</td><td class="num">90 FPS</td><td>小米 POCO F6</td></tr>
+          <tr><td>5 档</td><td>骁龙 8G3 / 极速 / 标清</td><td class="num">120 FPS</td><td>小米 POCO F6</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:10px">PC 端目标基线（3 档）</div>
+      <div class="tbl-wrap"><table style="min-width:0">
+        <thead><tr><th>档位</th><th>显卡 / 画质 / 分辨率</th><th class="num">目标帧率</th><th>备注</th></tr></thead>
+        <tbody>
+          <tr><td>档位 1</td><td>GTX 1060 / 低 / 1080P</td><td class="num">60 FPS</td><td>已实测（见下）</td></tr>
+          <tr><td>档位 2</td><td>RTX 3060 / 低 / 1080P</td><td class="num">120 FPS</td><td>尚未实测</td></tr>
+          <tr><td>档位 3</td><td>RTX 4060 / 低 / 1080P</td><td class="num">144 FPS</td><td>帧生成开启（等 DX12 升级）+ DLSS 平衡</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+
+  <div class="callout">
+    <div class="t">团队口径与现状</div>
+    <ul>
+      <li><b>测试覆盖：</b>PC 端仅档位 1（1060）、移动端仅档位 1（865）完成 P0 据点实测，2~5 档均未测试；中/小型据点（P1/P2）多数尚无数据。</li>
+      <li><b>达标判断（团队结论，2025-12-18）：</b>中小型据点平均帧率基本封顶，"这个数据对优化没啥指导意义"，性能优化重心转向<b>不达标场景与线上真实玩家数据</b>。</li>
+      <li><b>统计口径：</b>移动端所有机型默认 720p（ishd），画质等级与帧率按设备性能推荐；帧率异常上报中"120 帧降到 100 帧"的波动也会计入，战区"帧率低"存在统计口径放大问题（BDC 已另出低帧率看板纠偏）。</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ 3 PC 端 ============ -->
+<section id="pc">
+  <div class="sec-head"><span class="no">03</span><h2>PC 端性能</h2><span class="sub">据点实测 · 线上问题案例 · PSO 环节</span></div>
+
+  <div class="chart">
+    <h3>PC 据点纯场景平均帧率（GTX 1060 · 低画质 · 1080P · 2025-10-21）</h3>
+    <div class="note">P0 大型据点，PerfDog 实测；虚线为档位 1 目标 60 FPS；档位 2（3060/120）与档位 3（4060/144）未测</div>
+    <div class="vbars">
+      <div style="position:absolute;left:0;right:0;bottom:46.2%;border-top:2px dashed rgba(255,180,84,.6)"></div>
+      <div class="vgroup"><div class="vbar b1" style="height:91.8%"><span class="v">119.4</span></div></div>
+      <div class="vgroup"><div class="vbar b1" style="height:87.2%"><span class="v">113.4</span></div></div>
+      <div class="vgroup"><div class="vbar b1" style="height:92.8%"><span class="v">120.6</span></div></div>
+      <div class="vgroup"><div class="vbar b1" style="height:79.6%"><span class="v">103.5</span></div></div>
+      <div class="vgroup"><div class="vbar b1" style="height:90.8%"><span class="v">118.1</span></div></div>
+      <div class="vgroup"><div class="vbar b1" style="height:81.8%"><span class="v">106.4</span></div></div>
+    </div>
+    <div class="xlabels">
+      <div class="xl">核电站</div><div class="xl">巨兽残骸</div><div class="xl">机械军区</div>
+      <div class="xl">海军基地</div><div class="xl">机械工厂</div><div class="xl">八角笼</div>
+    </div>
+    <div class="legend"><span><span class="dot" style="background:linear-gradient(180deg,#4cc9f0,#2563eb)"></span>纯场景平均帧率</span><span><span class="dot" style="border:2px dashed rgba(255,180,84,.8);background:transparent"></span>目标 60 FPS</span></div>
+  </div>
+
+  <div class="callout" style="margin-top:16px">
+    <div class="t">两个关键口径差异</div>
+    <ul>
+      <li><b>test 包 vs shipping 包：</b>推荐画质（高/极致）下战区掉帧反馈中，test 与 shipping 实际帧率可相差 <b>30~50 帧</b>，部分线上"掉帧"结论需用 shipping 环境复核。</li>
+      <li><b>PSO 环节：</b>海外 PC 首次启动有 PSO 编译加载环节（CBT5 统计该步骤流失 35%），国内 PC 测试无此环节；PC 端已增加 PSO 编译过渡界面缓解体感卡顿。</li>
+    </ul>
+  </div>
+
+  <div style="font-weight:700;margin:18px 0 10px">PC 线上问题与典型案例（2026 年）</div>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>时间</th><th>现象</th><th>定位 / 根因</th><th>处置与效果</th></tr></thead>
+    <tbody>
+      <tr><td>2026-01</td><td>推荐画质（高/极致）战区掉帧</td><td>test 与 shipping 环境差异</td><td>以 shipping 数据为准；PSO 编译完成后流畅</td></tr>
+      <tr><td>2026-02</td><td>团竞严重卡顿，Draws 高达 20219</td><td>local light 全部开启投射阴影，阴影渲染耗时</td><td>关闭 local light 投射阴影后恢复约 100 帧</td></tr>
+      <tr><td>2026-02</td><td>机械硬盘测试机加载卡顿</td><td>异步加载时间限制过紧</td><td>s.AsyncLoadingTimeLimit 1000 解决；shipping 包本身无问题</td></tr>
+      <tr><td>2026-02</td><td>RT 摄影界面 4K 掉帧</td><td>RT 纹理分辨率过高</td><td>MaxRenderTextureSize 降至 2400</td></tr>
+      <tr><td>2026-02</td><td>AMD 9070 XT 基地周期性卡顿</td><td>疑似驱动动态降频；伴随 Video memory exhausted 报错</td><td>持续观察，怀疑硬件侧策略</td></tr>
+      <tr><td>2026-01</td><td>帧率被锁 30</td><td>垂直同步开启</td><td>关闭垂直同步后帧率恢复</td></tr>
+      <tr><td>2026 年</td><td>低配机帧率异常低于预期</td><td>FSR 插帧（FidelityFX FI）副作用</td><td>r.FidelityFX.FI.Enabled 0 关闭后低配 120~160 帧</td></tr>
+      <tr><td>2026-08</td><td>主播（14600K + 4070S）更新后频繁掉帧</td><td>BDC 统计 WarZone 1.2.12：&lt;90fps 占 13.2%、&lt;60fps 1.0%、&lt;30fps 0.6%，最低 6 帧</td><td>开单跟进，配合线上低帧率预埋捕获</td></tr>
+      <tr><td>2026-11</td><td>RTX 4080 戈壁滩转向掉帧（120 → 100）</td><td>特定朝向场景渲染压力</td><td>排查中（2026-11-25 提出）</td></tr>
+      <tr><td>2026-11</td><td>网吧机器面向某方向仅 40+ 帧，背对 60 帧</td><td>Insight 显示该朝向 input 39、GPU Time 偏大</td><td>定位到场景特定区域，排查中</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- ============ 4 安卓端 ============ -->
+<section id="android">
+  <div class="sec-head"><span class="no">04</span><h2>安卓端性能</h2><span class="sub">据点实测 · CBT6 档位 · 机型专项 · 鸿蒙</span></div>
+
+  <div class="chart">
+    <h3>移动端 P0 大型据点帧率（Galaxy Note20 · 865 / 极速 / 标清 · 2025-11-07）</h3>
+    <div class="note">纯场景 vs 带怪物（有 AI）双口径；虚线为档位 1 目标 60 FPS；2~5 档未测</div>
+    <div class="vbars">
+      <div style="position:absolute;left:0;right:0;bottom:92.3%;border-top:2px dashed rgba(255,180,84,.6)"></div>
+      <div class="vgroup"><div class="vbar b1" style="height:88.3%"><span class="v">57.4</span></div><div class="vbar b3" style="height:86.8%"><span class="v">56.4</span></div></div>
+      <div class="vgroup"><div class="vbar b1" style="height:92.0%"><span class="v">59.8</span></div><div class="vbar b3" style="height:91.1%"><span class="v">59.2</span></div></div>
+      <div class="vgroup"><div class="vbar b1" style="height:92.2%"><span class="v">59.9</span></div><div class="vbar b3" style="height:88.8%"><span class="v">57.7</span></div></div>
+      <div class="vgroup"><div class="vbar b1" style="height:90.6%"><span class="v">58.9</span></div><div class="vbar b3" style="height:90.8%"><span class="v">59.0</span></div></div>
+      <div class="vgroup"><div class="vbar b1" style="height:90.3%"><span class="v">58.7</span></div><div class="vbar b3" style="height:91.1%"><span class="v">59.2</span></div></div>
+      <div class="vgroup"><div class="vbar b1" style="height:88.3%"><span class="v">57.4</span></div><div class="vbar b3" style="height:91.5%"><span class="v">59.5</span></div></div>
+    </div>
+    <div class="xlabels">
+      <div class="xl">核电站</div><div class="xl">巨兽残骸</div><div class="xl">机械军区</div>
+      <div class="xl">海军基地</div><div class="xl">机械工厂</div><div class="xl">八角笼</div>
+    </div>
+    <div class="legend"><span><span class="dot" style="background:linear-gradient(180deg,#4cc9f0,#2563eb)"></span>纯场景</span><span><span class="dot" style="background:linear-gradient(180deg,#38e1d4,#0e9488)"></span>有 AI（带怪物）</span><span><span class="dot" style="border:2px dashed rgba(255,180,84,.8);background:transparent"></span>目标 60</span></div>
+  </div>
+
+  <div class="two-col" style="margin-top:16px">
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:10px">移动端据点全量数据（11 个已测据点）</div>
+      <div class="tbl-wrap"><table style="min-width:0">
+        <thead><tr><th>据点（规模 / 优先级）</th><th class="num">纯场景</th><th class="num">有 AI</th><th>状态</th></tr></thead>
+        <tbody>
+          <tr><td>核电站（大型 · 双世界 · P0）</td><td class="num">57.4</td><td class="num">56.4</td><td><span class="tag o">最低值</span></td></tr>
+          <tr><td>巨兽残骸（大型 · 双世界 · P0）</td><td class="num">59.8</td><td class="num">59.2</td><td><span class="tag g">达标</span></td></tr>
+          <tr><td>机械军区（大型 · 双世界 · P0）</td><td class="num">59.9</td><td class="num">57.7</td><td><span class="tag g">达标</span></td></tr>
+          <tr><td>海军基地（大型 · 战区 · P0）</td><td class="num">58.9</td><td class="num">59.0</td><td><span class="tag g">达标</span></td></tr>
+          <tr><td>机械工厂（大型 · 战区 · P0）</td><td class="num">58.7</td><td class="num">59.2</td><td><span class="tag g">达标</span></td></tr>
+          <tr><td>八角笼（大型 · 战区 · P0）</td><td class="num">57.4</td><td class="num">59.5</td><td><span class="tag o">贴线</span></td></tr>
+          <tr><td>海滨小镇（中型 · 双世界 · P1）</td><td class="num">59.9</td><td class="num">59.8</td><td><span class="tag g">封顶</span></td></tr>
+          <tr><td>崇山镇（中型 · 双世界 · P1）</td><td class="num">59.9</td><td class="num">59.7</td><td><span class="tag g">封顶</span></td></tr>
+          <tr><td>冰峰镇（中型 · 战区 · P1）</td><td class="num">59.9</td><td class="num">59.5</td><td><span class="tag g">封顶</span></td></tr>
+          <tr><td>瞭望塔（小型 · 双世界 · P2）</td><td class="num">59.9</td><td class="num">59.9</td><td><span class="tag g">封顶</span></td></tr>
+          <tr><td>断桥（小型 · 双世界 · P2）</td><td class="num">59.9</td><td class="num">60.0</td><td><span class="tag g">封顶</span></td></tr>
+        </tbody>
+      </table></div>
+      <div style="font-size:12.5px;color:var(--dim);margin-top:8px">数据更新 2025-11-07 / 2025-12-12；矿洞、哨卡等据点暂无数据。仅核电站、八角笼两个点低于 58。</div>
+    </div>
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:10px">国内 CBT6 档位帧率（默认设置 · 2026-03-17 · 李启虎）</div>
+      <div class="tbl-wrap"><table style="min-width:0">
+        <thead><tr><th>GPU 档位</th><th>默认设置</th><th class="num">平均帧率</th><th>结论</th></tr></thead>
+        <tbody>
+          <tr><td>A+ 档</td><td>帧率 60 · 画质 2 级 · 720p</td><td class="num">58.5 <span style="color:var(--dim)">(BaseZone 58.57 / WarZone 58.23 / GoldenRaid 58.4)</span></td><td><span class="tag g">&lt;45 帧仅 3.37%，&lt;60 帧 13.2%，基本符合预期</span></td></tr>
+          <tr><td>D 档</td><td>—</td><td class="num">样本少，偏低</td><td><span class="tag o">PowerVR GE8320 / Mali-G72 MP3 / Mali-G52 MP2 等，基本属被排除设备</span></td></tr>
+        </tbody>
+      </table></div>
+      <div class="callout" style="margin-top:12px;font-size:13px">
+        <ul>
+          <li>A+ 档不少设备上报帧率超过 100（高刷）。</li>
+          <li>统计剔除自行调高画质 / 分辨率 / 帧率的账号；720p 为全机型默认，画质与帧率按设备推荐。</li>
+          <li>移动端战区"帧率低"含统计口径问题：120 → 100 帧的波动也会上报为异常，BDC 已从常态帧率统计输出低帧率看板。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="chart-grid" style="margin-top:16px">
+    <div class="chart">
+      <h3>安卓战斗实测帧率（PerfDog · release shipping 包 · 2025-12-25）</h3>
+      <div class="note">战斗状态实测，S10 锁 30 帧符合预期；realme 11 Pro 表现意外需 Insight 复查</div>
+      <div class="hbars">
+        <div class="hbar-row"><div class="hl">realme 600</div><div class="track"><div class="fill" style="width:90.5%"></div></div><div class="hv">58.8</div></div>
+        <div class="hbar-row"><div class="hl">S23（两轮实测）</div><div class="track"><div class="fill" style="width:81.8%"></div></div><div class="hv">53.2 / 49.3</div></div>
+        <div class="hbar-row f-hi"><div class="hl">realme 11 Pro</div><div class="track"><div class="fill" style="width:48.5%"></div></div><div class="hv">31.5</div></div>
+        <div class="hbar-row f-hi"><div class="hl">S10（锁 30 帧）</div><div class="track"><div class="fill" style="width:44.8%"></div></div><div class="hv">29.1</div></div>
+      </div>
+      <div style="font-size:12.5px;color:var(--dim);margin-top:10px">另：三星 A54（Mali-G68 MP5）巨兽残骸战斗状态 60~70 帧，表现正常。</div>
+    </div>
+    <div class="chart">
+      <h3>安卓机型专项问题与处置</h3>
+      <div class="note">2026 年线上与专项排查记录 · 按机型归类</div>
+      <div class="tbl-wrap"><table style="min-width:0">
+        <thead><tr><th>机型 / 芯片</th><th>问题</th><th>处置</th></tr></thead>
+        <tbody>
+          <tr><td>红米 K80</td><td>新手任务第二波怪战斗帧率大幅下降；PSO miss 数十个</td><td>安卓关闭 2 分钟卸载机制（内存上浮）；LRU 省内存策略对部分机型重建开销高，改为常驻；修复完成</td></tr>
+          <tr><td>骁龙 8G1</td><td>功耗问题突出，10 分钟降频后帧率保不住</td><td>SM8450 特判：默认帧率 60 改 45；画质与帧率绑定拆开已开单</td></tr>
+          <tr><td>vivo iQOO Z9x（6 Gen 1）</td><td>动画开销过高，game 线程 20ms</td><td>tick.EnableSkeletalMeshes 0 后流畅档稳定 60，game 线程 20 → 10ms</td></tr>
+          <tr><td>骁龙 6 Gen 1 / 7s Gen 2</td><td>6 Gen 1 实测低于骁龙 835；7s Gen 2 CPU/GPU 均差</td><td>归入低端档位管理</td></tr>
+          <tr><td>moto g 5g-2023（骁龙 480）</td><td>后处理材质单帧开销约 22.7ms</td><td>低端机后处理路径优化</td></tr>
+          <tr><td>骁龙 8 至尊版</td><td>海域基地卡顿，触发约 118°C 高温保护</td><td>逻辑卡顿排查中</td></tr>
+          <tr><td>Adreno 619 低配机</td><td>崩溃集中于工坊界面：UI_WorkShop 69 次 vs 其它合计 16 次（OPPO A93 5G 19 次、vivo Y52s 15 次）</td><td>QA 无法复现，联系玩家排查；通用 UI 重构处理中</td></tr>
+          <tr><td>Adreno 730（口径）</td><td>1.1.0 版本后"平均帧率掉 15 帧"（56.64 → 38.82）</td><td>确认为上报口径问题（UI 与加载上报拉低均值），非性能退化</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+
+  <div class="callout warn" style="margin-top:16px">
+    <div class="t">扩展平台：鸿蒙（HarmonyOS NEXT）现状（2026-10-20）</div>
+    <ul>
+      <li>MatePad Pro（中高端）基地最低画质 45~51 帧无法稳 60，标准画质仅约 22 帧。</li>
+      <li>芯片能力参照：马良 910 / 920C ≈ 略低于 iPhone 11；920A ≈ iPhone 12；920 ≈ iPhone 14 Pro；935 ≈ iPhone 15 水平；周明判断"910/920C 高档位有点牵强，流畅档附近"。</li>
+      <li>团队结论：鸿蒙系统能力标称"性能有水分"；目标 OB3 版本完成时可正常测试，先保证功能正常稳定 30 帧，再考虑 60 帧。</li>
+      <li>配套处理：ExtendGbuffer 鸿蒙带宽问题已关闭；基地地形接缝已处理；Maleoon 955（Mate 90）配置已新增。</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ 5 iOS 端 ============ -->
+<section id="ios">
+  <div class="sec-head"><span class="no">05</span><h2>iOS 端性能</h2><span class="sub">新手任务 · 海外案例 · 内存专项 · 平台特性</span></div>
+
+  <div class="grid kpi-grid">
+    <div class="card kpi c-green">
+      <div class="label">OB3 新手任务（2026-10-27）</div>
+      <div class="value">机械豹期间最低约 40 帧</div>
+      <div class="foot">第二波怪出现后帧率下降幅度已有优化；shipping 包表现会好很多</div>
+    </div>
+    <div class="card kpi c-red">
+      <div class="label">iPad Air 4 海外玩家（2026-10-09）</div>
+      <div class="value">近海域基地 4~11 帧</div>
+      <div class="foot">夺金 Boss 召唤无人机时严重卡顿直至崩溃；高端 iOS 亦有重载场景风险</div>
+    </div>
+    <div class="card kpi c-orange">
+      <div class="label">iOS 登录界面 Tick/Timer 内存</div>
+      <div class="value">34 MB <em>已定位治理</em></div>
+      <div class="foot">DataTable Load 逻辑写在 Timer 中反复执行；历史峰值曾从 25MB×5 涨至 113MB（参考值 25M）</div>
+    </div>
+    <div class="card kpi c-purple">
+      <div class="label">设施升级界面背景图（iOS）</div>
+      <div class="value">8 MB <em>单项占用</em></div>
+      <div class="foot">iOS 纹理内存专项：4G 内存机型战区崩溃（CBT6 期）亦与此类占用相关</div>
+    </div>
+  </div>
+
+  <div class="two-col" style="margin-top:16px">
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:10px">iOS 内存与渲染专项</div>
+      <ul style="font-size:14px;color:var(--muted);margin-left:18px">
+        <li><b>Timer 内存优化：</b>登录界面 Tick/Timer 占 34MB，根因是 DataTable 加载逻辑写在 Timer 里每帧执行；修复为"判断加载完成后不再执行"。</li>
+        <li><b>界面资源：</b>设施升级界面背景图在 iOS 上占 8MB，纳入纹理瘦身清单。</li>
+        <li><b>低内存机型：</b>4G 内存机型在战区存在崩溃（CBT6 期记录），需控制常驻纹理与 UI 资源。</li>
+        <li><b>渲染问题：</b>排查场景渲染 Binding.Length &gt;= MinVertexBufferSizes[Index] 报错（进行中）。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:10px">iOS 平台特性</div>
+      <ul style="font-size:14px;color:var(--muted);margin-left:18px">
+        <li><b>Metal PSO：</b>PSO 采集从 4500 补齐至 4512，与安卓（vulkan 4305→4319、gles 3407→3409）同步推进。</li>
+        <li><b>热更方案：</b>iOS 热更走 Lua 复写 C++ 逻辑，已建 20+ 插桩任务单；原则是 Max 40~50%、重点模块函数插桩，第一阶段覆盖创角 / 展示模型基类 / 机械兽机库数据子系统。</li>
+        <li><b>能耗：</b>iOS 包能耗分析进行中（2026-10 周报）。</li>
+        <li><b>过审风险：</b>国内 iOS 曾因"下载比较慢"问题被拒审（2026-11-20 周报难点）。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 6 线上大盘 ============ -->
+<section id="online">
+  <div class="sec-head"><span class="no">06</span><h2>线上大盘：三个测试阶段演进</h2><span class="sub">海外 CBT5 → 国内 CBT6 → 国服 OB2</span></div>
+
+  <div class="timeline">
+    <div class="tl-item red">
+      <div class="d">2025-12-01 · 海外 CBT5（胡杰）</div>
+      <div class="h">平均帧率 29.39 · 帧率报警 659,484 次 / 5,205 人</div>
+      <p>基地是帧率报警最集中场景（5,152 人）；PSO 加载步骤流失 35%（国内 PC 无此环节）；崩溃率（用户）1.96%、（次数）1.19%、人均 2.27 次。注意：统计需剔除 1.4.66 / 1.4.68 两个客户端更新 bug 版本。</p>
+    </div>
+    <div class="tl-item">
+      <div class="d">2026-03-17 · 国内 CBT6 / 破晓测试（李启虎）</div>
+      <div class="h">A+ 档默认设置 58.5 帧 · 基本符合预期</div>
+      <p>A+ 档 &lt;45 帧占 3.37%、&lt;60 帧占 13.2%；D 档样本极少且基本属被排除设备；明确"预设内 / 预设外"分开分析口径与 720p 全机型默认设定。</p>
+    </div>
+    <div class="tl-item green">
+      <div class="d">2026-11-18 · 国服 OB2 开服日（刘洲 · 国服线上性能分析报告）</div>
+      <div class="h">常态 21.54% 玩家曾 &lt;25 帧 · 全屏 UI 场景 59.41%</div>
+      <p>稳定性大幅改善：崩溃 0.18%、ANR 0.42%、网络失败 3.54%（去重 4.06%）；温控中位 P50 CPU 60.92°C / GPU 60.74°C，P95 达 77.00 / 77.30°C（64% 账号有读数）。</p>
+    </div>
+  </div>
+
+  <div class="chart-grid" style="margin-top:16px">
+    <div class="chart">
+      <h3>按玩家预设帧率统计"未达预期"占比（国服 OB2 · 2026-11-18）</h3>
+      <div class="note">口径：账号采样中位帧率低于预设上限 20 帧；高刷档位最严重；更严的 4 帧口径下 120fps 档达 87.60%</div>
+      <div class="hbars">
+        <div class="hbar-row"><div class="hl">30 fps 档</div><div class="track"><div class="fill" style="width:4.86%"></div></div><div class="hv">4.86%</div></div>
+        <div class="hbar-row f-hi"><div class="hl">45 fps 档</div><div class="track"><div class="fill" style="width:12.17%"></div></div><div class="hv">12.17%</div></div>
+        <div class="hbar-row f-hi"><div class="hl">60 fps 档</div><div class="track"><div class="fill" style="width:10.16%"></div></div><div class="hv">10.16%</div></div>
+        <div class="hbar-row f-top"><div class="hl">90 fps 档</div><div class="track"><div class="fill" style="width:56.92%"></div></div><div class="hv">56.92%</div></div>
+        <div class="hbar-row f-top"><div class="hl">120 fps 档</div><div class="track"><div class="fill" style="width:81.16%"></div></div><div class="hv">81.16%</div></div>
+      </div>
+    </div>
+    <div class="chart">
+      <h3>国服 OB2 低帧关键指标（按帧率标准分组）</h3>
+      <div class="note">30 帧标准与 60 帧标准两组口径 · 2026-11-18 开服首日</div>
+      <div class="tbl-wrap"><table style="min-width:0">
+        <thead><tr><th>分组</th><th>指标</th><th class="num">数值</th></tr></thead>
+        <tbody>
+          <tr><td rowspan="3">30 帧标准</td><td>至少一次 &lt;25 FPS 的账号</td><td class="num">18.24%</td></tr>
+          <tr><td>采样中位 FPS &lt;25 的账号</td><td class="num">8.85%</td></tr>
+          <tr><td>30 帧档 &lt;25 帧账号覆盖率</td><td class="num bad">52.39%</td></tr>
+          <tr><td rowspan="3">60 帧标准</td><td>中位 FPS &lt;54 的账号</td><td class="num">22.4%</td></tr>
+          <tr><td>中位 FPS &lt;48 的账号</td><td class="num">15.1%</td></tr>
+          <tr><td>至少一次 &lt;25 FPS 的账号</td><td class="num">5.96%</td></tr>
+        </tbody>
+      </table></div>
+      <div style="font-size:12.5px;color:var(--dim);margin-top:10px">另据 2026-11-20 周报"默认画质 60 帧档位"统计：极画质下 A+ 等级设备平均帧率 58.88。</div>
+    </div>
+  </div>
+
+  <div class="callout warn">
+    <div class="t">热点定位：全屏 UI + 新手岛初始家区域是最大低帧来源</div>
+    <ul>
+      <li><b>全屏 UI 异常：</b>59.41% 玩家出现低于 25 帧（&lt;25 帧口径），初始家附近为 55.51%；25% 玩家以约 20 帧的平均帧率操作 UI 界面。</li>
+      <li><b>基地热点（新手岛，地图 X 1600~1700 / Y 3500~3600）：</b>常态低帧涉及 897 人（13.67%）；合并全屏 UI 异常低帧后共 2,232 人。</li>
+      <li><b>空间分布：</b>16.45% 玩家在初始家 200 米范围内出现低帧；低帧热点与 201 / 200 号新手任务 12%~13% 的异常流失重合。</li>
+      <li><b>温控：</b>账号中位温度 P50 CPU 60.92°C / GPU 60.74°C；P95 为 77.00°C / 77.30°C。</li>
+    </ul>
+  </div>
+
+  <div class="callout good">
+    <div class="t">性能与留存关联（2026-10-20 · 刘洲 · 东南亚留存数据分析）</div>
+    <ul>
+      <li>留存用户中的性能特征人群：持续低帧、温度 &gt;55°C、掉帧、中低端机型、设置的目标帧率无法达到（234 个账号非首检且 &gt;55°C）。</li>
+      <li>约 35% 留存玩家从未进入过战区——基地体验（含上述低帧热点）对留存的影响权重高。</li>
+      <li>李启虎补充：东南亚留存样本"还是那些最低端的 GPU"；不过近两个月 A / A+ / B 档设备量也不少，中高端机型体验同样需要保障。</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ 7 稳定性 ============ -->
+<section id="stability">
+  <div class="sec-head"><span class="no">07</span><h2>稳定性与崩溃治理</h2><span class="sub">三端崩溃数据 · 渠道专项 · UObject 治理</span></div>
+
+  <div class="two-col">
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:10px">崩溃数据演进（按用户数口径）</div>
+      <div class="tbl-wrap"><table style="min-width:0">
+        <thead><tr><th>阶段</th><th class="num">崩溃率</th><th>关键构成</th></tr></thead>
+        <tbody>
+          <tr><td>海外 CBT5（2025-12）</td><td class="num bad">1.96%（人均 2.27 次）</td><td>次数口径 1.19%；需剔除 1.4.66 / 1.4.68 更新 bug 版本</td></tr>
+          <tr><td>海外安卓（2026-08）</td><td class="num warn">0.26%</td><td>同期 ANR 1.87%</td></tr>
+          <tr><td>国服 OB2 开服日（2026-11）</td><td class="num good">0.18%</td><td>ANR 0.42%、网络失败 3.54%，去重影响 4.06%</td></tr>
+        </tbody>
+      </table></div>
+      <div style="font-size:12.5px;color:var(--dim);margin-top:8px">崩溃 TOP 设备（CBT5）：INFINIX X6871、realme RMX2086、Xiaomi M2012K11AG；崩溃 TOP GPU：Adreno 650、Mali-G610 MC6、Adreno 640。</div>
+    </div>
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:10px">崩溃专项与治理结论</div>
+      <ul style="font-size:14px;color:var(--muted);margin-left:18px">
+        <li><b>国内崩溃 90% 源于抖音渠道包更新问题</b>，1.2.1 以上版本已收敛。</li>
+        <li><b>Google 后台崩溃：</b>用户感知崩溃率一度 8.53%（2026-06-24），大头为后台下载，修复 foreground-service-timeout 后解决。</li>
+        <li><b>UObject 超限崩溃：</b>单局泄漏 23.6 万个 CanvasPanelSlot（2 秒内新增 20 万对象，WBP_ItemLocked），通用 UI 重构处理中。</li>
+        <li><b>Adreno 619 低配机：</b>崩溃集中于工坊界面（69 vs 16 次），QA 无法复现，转向玩家日志取证。</li>
+        <li><b>iOS 低内存：</b>4G 内存机型战区崩溃（CBT6 期）。</li>
+        <li><b>结论（2026-06-17 · 李启虎）：</b>帧率与崩溃率满足上线标准；UE5.6 升级主要目标是修崩溃，崩溃率目标从 1~1.5% 收紧至千分之一。</li>
+        <li><b>线上低帧率：</b>两周内出现 4 次（test 环境），已增加预埋捕获；AIController 泄漏确认修复（2026-10 周报）。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 8 优化专项 ============ -->
+<section id="optim">
+  <div class="sec-head"><span class="no">08</span><h2>优化专项与量化效果</h2><span class="sub">瀑布 · PSO · UI/UMG · CPU 逻辑 · 渲染资产 · 开镜</span></div>
+
+  <div class="chart-grid">
+    <div class="chart">
+      <h3>瀑布专项优化效果（索尼 Xperia 10 III · 骁龙 690 / Adreno 619 · 6G）</h3>
+      <div class="note">dev 分支低端机实测（极速档）：优化前近瀑布仅 2 帧 → 统一优化后 16 帧（+700%）</div>
+      <div class="vbars">
+        <div class="vgroup"><div class="vbar br" style="height:6.7%"><span class="v">2</span></div></div>
+        <div class="vgroup"><div class="vbar bg2" style="height:53.3%"><span class="v">16</span></div></div>
+        <div class="vgroup"><div class="vbar b2" style="height:63.3%"><span class="v">19</span></div></div>
+        <div class="vgroup"><div class="vbar bo" style="height:93.3%"><span class="v">28</span></div></div>
+      </div>
+      <div class="xlabels">
+        <div class="xl">优化前</div><div class="xl">优化后</div><div class="xl">关 Niagara</div><div class="xl">关半透明</div>
+      </div>
+      <div class="legend"><span><span class="dot" style="background:linear-gradient(180deg,#4ade80,#177a48)"></span>优化收益</span><span><span class="dot" style="background:linear-gradient(180deg,#8b9bb8,#4a5a7c)"></span>对照实验</span></div>
+    </div>
+    <div class="chart">
+      <h3>瀑布视角分解测试（同设备）</h3>
+      <div class="note">仰视 / 俯视分解定位：河流半透明（DefaultLit）开销高于瀑布本体</div>
+      <div class="tbl-wrap"><table style="min-width:0">
+        <thead><tr><th>视角 / 开关</th><th class="num">帧率</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>仰视 · 只看瀑布</td><td class="num">26</td><td>关 Niagara 40 · 关半透明 44</td></tr>
+          <tr><td>俯视 · 瀑布 + 河流</td><td class="num bad">14</td><td>关瀑布/水花/水雾 16 · 关河流 25</td></tr>
+          <tr><td>优化前 · 平视</td><td class="num bad">2</td><td>关 Niagara 10 · 关半透明 21（优化前对照）</td></tr>
+        </tbody>
+      </table></div>
+      <div style="font-size:12.5px;color:var(--dim);margin-top:10px">根因：瀑布模型面数、水花粒子片数量、半透明 Overdraw、材质复杂度太高。已落地：瀑布工具按曲率减面、移动端低/极低画质材质减采样、材质 LOD 逐级简化、LODScreenSize 批量调整。线上的 S23 Ultra 靠近瀑布交互掉 30 帧问题由此定位。下一步：河流（DefaultLit 半透明）与低端机地形材质用 QualitySwitch 细分。</div>
+    </div>
+  </div>
+
+  <div class="two-col" style="margin-top:16px">
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:10px;color:var(--purple)">PSO 专项（三端）</div>
+      <ul style="font-size:14px;color:var(--muted);margin-left:18px">
+        <li><b>红米 K80 战斗卡顿修复：</b>LRU 省内存策略对部分机型重建开销过高，改为 PSO 常驻；安卓侧关闭"2 分钟卸载机制"（代价为内存上浮）。</li>
+        <li><b>PSO 覆盖补齐：</b>vulkan 4305 → 4319、gles 3407 → 3409、metal 4500 → 4512。</li>
+        <li><b>采集机制：</b>重新调整收集上传机制以兼顾弱网完整性；自动化采集新增子弹特效命令与通用特效播放逻辑（含 sequence 场景跑图）。</li>
+        <li><b>PC 侧：</b>海外首次启动 PSO 编译步骤流失 35%，国内 PC 无此环节；已加编译过渡界面。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:10px;color:var(--orange)">UI / UMG 专项</div>
+      <ul style="font-size:14px;color:var(--muted);margin-left:18px">
+        <li><b>根因级发现：</b>XGame.MAWI=1 会在 UMG 动画结束时<b>全量 Invalidate</b>——release 分支"基地野外卡顿"的根因。</li>
+        <li><b>重点热点函数：</b>createwidget 单次 7ms × 6 = 55ms；OnRep_CraftingState 37.8ms；Slate PaintSlowPath 单帧超 10ms 的 UMG 待优化。</li>
+        <li><b>双端动画体检：</b>移动端 WidgetAnimPerfReport_20261117 与桌面端 PC 版报告已产出（TA 周报）。</li>
+        <li><b>地图打开卡顿：</b>控件过多，按标签拆分、切换时再创建。</li>
+        <li><b>全屏 UI 低帧（OB2）：</b>59.41% 玩家 &lt;25 帧——UI 性能已是线上体感的主要矛盾。</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="two-col" style="margin-top:16px">
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:10px;color:var(--teal)">CPU / 逻辑优化（含量化）</div>
+      <ul style="font-size:14px;color:var(--muted);margin-left:18px">
+        <li><b>FindFloor：</b>优化掉人形怪 67%、机械兽 50% 的开销（并修复了站在石头上采集需移动一步才掉落的副作用）。</li>
+        <li><b>战斗：</b>多次命中伤害合并处理（准星合并）；命中与伤害计算去重复。</li>
+        <li><b>同步：</b>背包 OnRep 通知合并为每帧单次；死亡广播同步改异步；中枢升级弹窗异步加载。</li>
+        <li><b>UI 逻辑：</b>地图图标 / 红点等 Timer 降频并清理多余 Tick；LayoutWidget 停止 Tick；任务追踪计算移入 C++ 任务组件（复用小地图与世界标记缓存，减少 Lua 跨层取值）。</li>
+        <li><b>网络：</b>NetDriver 多 Packet 分帧处理（超 3ms 分帧），配套客户端 / DS 配置分离；Actor 销毁 EndPlay 链优化（分解机单例 83ms 卡顿，Log 为主）。</li>
+        <li><b>其它：</b>ShadowJump 失效修复（消耗场景进一步降低）。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:10px;color:var(--green)">渲染资产与材质</div>
+      <ul style="font-size:14px;color:var(--muted);margin-left:18px">
+        <li><b>地形纹理分端：</b>移动端 /Landscape/Texture 2048、桌面端 /TextureHD 4096；Windows 按画质分档——Low 1024 / Mid 2048 / High 4096 / Epic 4096（低端机自动用小尺寸 Mip）。</li>
+        <li><b>移动资产优化项目（高萃）：</b>移动端专属 2 方图重做 MESH；护栏 / 支架类结构精减；堆放区按可见面重构（巨兽集装箱区、地下洞穴）；分层材质转 ORM。</li>
+        <li><b>地形材质：</b>现状层权重 1 层 41.3% / 2 层 19.1% / 3 层 25.1% / 4 层 14.5%，存在"混合浪费性能、视觉无额外收益"问题，待按权重合并简化。</li>
+        <li><b>贴图质量：</b>移动端贴图压缩质量提升（更长打包时间换质量，release 分支质量最高）；通用版 ClipMapTexture 进行中（优化全场景贴图精度与内存）。</li>
+        <li><b>移动端河流：</b>DefaultLit 半透明材质，需用 QualitySwitch 细分中低品质开销；低端机地形材质同样待 QualitySwitch。</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="callout warn" style="margin-top:16px">
+    <div class="t">开镜掉帧专项（2026-11-25）</div>
+    <ul>
+      <li><b>现象：</b>"原画 + 极限帧数"组合掉帧严重；改为"极速 + 极限"后消失。</li>
+      <li><b>方案：</b>开镜时剔除自身受击 / buff 特效（避免满屏粒子叠加）；湮灭枪口火焰特效修改（已排期 1 天工时）。</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ 9 埋点体系 ============ -->
+<section id="track">
+  <div class="sec-head"><span class="no">09</span><h2>性能埋点体系</h2><span class="sub">BDC 客户端事件 · 报警阈值 · 口径治理</span></div>
+
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>事件</th><th>触发时机</th><th>关键规则</th></tr></thead>
+    <tbody>
+      <tr><td><b>client_performance_normal</b>（常态帧率）</td><td>5 分钟上报一次，帧率稳定也上报</td><td>常态统计基线，用于低帧率看板与分档位统计</td></tr>
+      <tr><td><b>client_performance_abnormal</b>（帧率报警）</td><td>加载完成进入地图时；移动端 &lt;25、PC &lt;55 上报</td><td>波动阈值移动端 15（PC 不变）；跟踪间隔 10 分钟；已剔除 PSO 编译 / 下载 / loading 阶段</td></tr>
+      <tr><td><b>client_performance_abnormal_ui</b>（UI 帧率）</td><td>UI 界面，移动端 &lt;25、PC &lt;55 上报</td><td>专门区分全屏 UI 场景（OB2 发现的主要低帧来源）</td></tr>
+      <tr><td><b>client_temperature_abnormal</b>（温度报警）</td><td>温度 &gt;55°C 上报，仅移动端</td><td>启动后上报一次正常温度；异常后上报间隔 3 分钟</td></tr>
+      <tr><td><b>memorystatus</b>（内存）</td><td>5 分钟上报一次</td><td>内存占用常态监控</td></tr>
+      <tr><td><b>open_game / pso_start / pso_success</b></td><td>打开 App；PSO 加载细分步骤</td><td>含 deviceprofile / GPU 等级；PSO 步骤流失分析（CBT5 达 35%）</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="two-col" style="margin-top:16px">
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:10px">核心字段覆盖</div>
+      <ul style="font-size:13.8px;color:var(--muted);margin-left:18px">
+        <li><b>帧率画质：</b>currentfps / picturequality / maxfps / defaultquality / defaultfps / resolution / ishd（720p 标识）/ antialiasing。</li>
+        <li><b>硬件状态：</b>gpu_family、GPU / CPU 温度、GPU 频率、CPU 频率 ×15 核、CPU 利用率 ×15 核。</li>
+        <li><b>超分与插帧：</b>srselection（FSR / DLSS / TSR）、srquality、isinterpolation、has_frame_generation、r_screenpercentage。</li>
+        <li><b>空间定位：</b>actor_location、location_x/y/z（0.001 精度）、camera_position、mapid、worldtype、dsid、dxdetails。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:10px">口径治理与工具选型（2025-12-17 讨论）</div>
+      <ul style="font-size:13.8px;color:var(--muted);margin-left:18px">
+        <li><b>预设内 / 预设外分开分析：</b>玩家手动调高画质的发热与卡顿不纳入治理口径；BDC 按预设标准单独出看板。</li>
+        <li><b>帧率显示差异：</b>游戏内 UI 显示 FPS 63 而引擎侧 120，属取值时间点不同，需统一"玩家感知帧率"口径。</li>
+        <li><b>GPM vs BDC：</b>自研 BDC 在数据完整性、可追溯性上"碾压级"优于第三方 GPM / UWA；异常上报可回溯玩家前后行为，决定不再以 GPM 报告为优化核心参考。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 10 结论与建议 ============ -->
+<section id="conclusion">
+  <div class="sec-head"><span class="no">10</span><h2>结论与建议</h2></div>
+
+  <div class="two-col">
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:10px;color:var(--teal)">核心结论</div>
+      <ul style="font-size:14px;color:var(--muted);margin-left:18px">
+        <li><b>测试基线达标，线上体验分化：</b>据点测试 PC（1060）均值 113.6 帧、移动端（865）56.4~60 帧均达标；但真实玩家侧 21.54% 曾 &lt;25 帧、全屏 UI 59.41% &lt;25 帧——差距主要来自 UI / 新手岛热点 / 低端机型，而非据点场景本体。</li>
+        <li><b>UI 与全屏界面是当前最大短板：</b>XGame.MAWI 全量 Invalidate 根因、createwidget 55ms、OnRep 37.8ms 等热点与 OB2 全屏 UI 数据互相印证。</li>
+        <li><b>高刷承诺兑现难：</b>90/120fps 档未达预期 56.92% / 81.16%，高刷机型目标帧率设定需与实际能力对齐。</li>
+        <li><b>低端安卓是基本盘矛盾：</b>6 Gen 1 / 480 / 7s Gen2 明显不足，8G1 撞功耗墙，Adreno 619 崩溃集中工坊；瀑布专项证明半透明 / 粒子 / 材质统一优化在低端机收益巨大（2 → 16 帧）。</li>
+        <li><b>PSO 三端一致的关键路径：</b>海外 PC 加载流失 35%、安卓 K80 战斗卡顿、iOS metal 补齐——PSO 常驻 + 自动化采集是已验证解法。</li>
+        <li><b>稳定性量级改善：</b>CBT5 崩溃 1.96% → OB2 0.18%（口径不同但量级下降），UE5.6 后目标千分之一。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:10px;color:var(--orange)">风险与建议</div>
+      <ul style="font-size:14px;color:var(--muted);margin-left:18px">
+        <li><b>全屏 UI 帧率专项：</b>以 OB2 热点（2,232 人合并口径）为靶，落地 MAWI / UMG 动画 Invalidate 治理与 WidgetAnimPerfReport 双端月检。</li>
+        <li><b>新手岛热点：</b>初始家 200 米内低帧与 201 / 200 任务 12~13% 流失直接相关，建议列入 OB3 最高优先级场景优化。</li>
+        <li><b>机型特判扩展：</b>在 8G1（默认 45 帧）之外，评估 6 Gen 1 / 骁龙 480 / 7s Gen2 的默认档位下调与画质帧率解耦。</li>
+        <li><b>渲染 QualitySwitch 铺开：</b>瀑布已验证，河流（DefaultLit 半透明）与低端机地形材质跟进，固化移动端半透明预算。</li>
+        <li><b>温控联动：</b>P95 已达 77°C，建议将温度报警数据接入动态画质降级策略，压住"发热 → 降频 → 掉帧"链条。</li>
+        <li><b>口径统一：</b>统一 UI / 引擎帧率取值口径；高刷档位按实测能力调整宣传与默认目标，降低"未达预期"感知。</li>
+        <li><b>补齐测试矩阵：</b>PC 档位 2/3（3060/4060）与移动端 2~5 档据点实测仍为空白，建议随 OB3 排期补齐。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 11 数据来源 ============ -->
+<section id="sources">
+  <div class="sec-head"><span class="no">11</span><h2>附录：数据来源</h2><span class="sub">企业内部资料 · 均可点击访问</span></div>
+  <div class="two-col">
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:10px">文档 / 知识库 / 表格</div>
+      <ul class="src-list" style="margin-left:18px">
+        <li><a href="https://bytedance.feishu.cn/wiki/XPnKw28KRisQpXkLU6NcibDRn58" target="_blank">【机械启元】据点性能数据统计</a><div class="s">关宇 · PC 端 / 移动端 / 性能目标三个数据表 · 2025-10 ~ 2025-12</div></li>
+        <li><a href="https://bytedance.feishu.cn/wiki/NioDwPXugiI9f3kcnCwckPlAnBe" target="_blank">移动端瀑布性能分析</a><div class="s">薛龙 · 线上 S23 Ultra 掉帧定位与低端机对照实验</div></li>
+        <li><a href="https://bytedance.feishu.cn/wiki/FzCMwJL4UisI6Bk7Yd5cBh1unAX" target="_blank">移动端瀑布性能优化</a><div class="s">薛龙 · 优化前后与仰视 / 俯视分解数据 · 2026-12-01</div></li>
+        <li><a href="https://bytedance.feishu.cn/wiki/Si9iwMfLYiQ5jNkqH1jcLw74nLI" target="_blank">20261120 项目周报</a><div class="s">关宇 · OB2 国服线上性能分析报告、崩溃 / 帧率统计、OB3 优化进展、TA 周报</div></li>
+        <li><a href="https://bytedance.feishu.cn/wiki/HHJ3wtt3AioPPRkyLqEcp5l2nZg" target="_blank">20261030 项目周报</a><div class="s">关宇 · 红米 K80 PSO 修复、FindFloor 量化、iOS 热更与鸿蒙进展</div></li>
+        <li><a href="https://herogames.feishu.cn/wiki/F5bvwjYBwiVEWvkLmJFcbA1KnDd" target="_blank">海外 CBT5 数据总结</a><div class="s">胡杰 · 平均帧率 / 帧率报警 / 崩溃 / PSO 流失 · 2025-12</div></li>
+        <li><a href="https://herogames.feishu.cn/wiki/IbIswtNyTixcZxkPd3HctoGAn3g" target="_blank">【机械启元】国内二测数据</a><div class="s">黄鑫 · CBT6 硬件性能页签与每日更新数据 · 2026-03</div></li>
+        <li><a href="https://bytedance.feishu.cn/sheets/XjZ3s9v2GhO9QktHmYfcRCZXnMb" target="_blank">机械启元埋点需求（表格）</a><div class="s">胡杰 · 全部性能类事件与字段定义</div></li>
+        <li><a href="https://herogames.feishu.cn/wiki/GURhwul9aiPH0Kkp9WwcewSZnLe" target="_blank">WidgetAnimPerfReport（移动端）</a><div class="s">TA 周报产物 · 界面蓝图动画性能统计 2026-11-17</div></li>
+        <li><a href="https://herogames.feishu.cn/wiki/GHTOwTHqBi4KXTk2wNLclGoJnvh" target="_blank">WidgetAnimPerfReport（桌面端）</a><div class="s">TA 周报产物 · 界面蓝图动画性能统计 2026-11-17</div></li>
+        <li><a href="https://herogames.feishu.cn/wiki/B97Aw4gvtiX50TkoCnjcMn7Onaf" target="_blank">CB13.5 安卓后台崩溃</a><div class="s">Google 后台崩溃专项</div></li>
+        <li><a href="https://herogames.feishu.cn/wiki/Fp40wMHFsiKXhckPLoKcNeQPnKb" target="_blank">移动组件优化总结</a><div class="s">Tick / Timer / 内存专项</div></li>
+      </ul>
+    </div>
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:10px">报告与群聊记录</div>
+      <ul class="src-list" style="margin-left:18px">
+        <li>国服线上性能分析报告_2026-11-18 / _画质等于预设_2026-11-18<span class="s">刘洲 · OB2 开服首日全端性能数据（含温控、热点、预设帧率口径）</span></li>
+        <li>完成主线后流失玩家分析 / 留存玩家分析报告<span class="s">刘洲 · 东南亚留存与性能关联 · 2026-10</span></li>
+        <li>【机械启元】性能监控/分析/处理<span class="s">据点达标结论 / GPM vs BDC / NetDriver 分帧 / 战斗 PerfDog 实测 · 李启虎等</span></li>
+        <li>【机械启元】线上反馈群<span class="s">瀑布掉帧反馈与 Niagara / Translucent 定位 · 薛龙 / 刘方正</span></li>
+        <li>【机械启元】国内运营沟通群<span class="s">CBT5 / CBT6 / OB2 三个阶段大盘数据 · 胡杰 / 李启虎 / 刘洲 / 黄鑫</span></li>
+        <li>【机械启元】OB3 新手任务性能优化讨论群<span class="s">iOS 新手任务帧率 / 红米 K80 PSO / UMG 热点函数</span></li>
+        <li>【机械启元】鸿蒙适配<span class="s">MatePad Pro 帧率 / 马良芯片对标 / OB3 目标 · 关宇 / 周明 / 李启虎</span></li>
+        <li>【机械启元】关卡地编群<span class="s">瀑布与河流材质优化、移动资产优化项目、地形纹理分端 · 薛龙 / 高萃 / 李启虎</span></li>
+        <li>【机械启元】PC 版效果迭代 / 管线优化 / 迭代沟通群<span class="s">PC 案例、贴图压缩与打包质量</span></li>
+        <li>【机械启元】测试问题沟通群（thread）<span class="s">机型与档位测试记录</span></li>
+      </ul>
+      <div class="callout" style="margin-top:12px;font-size:12.5px">
+        说明：本报告全部数值均取自上述内部资料的原始记录；群聊类来源记录于飞书会话，可在对应群内按日期检索原文。据点测试数据窗口 2025-10 ~ 2025-12，线上与专项数据窗口 2025-12 ~ 2026-11。
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  机械启元客户端性能数据报告（PC / 安卓 / iOS） · 生成于 2026-12-02 · 数据来源：企业内部飞书文档与群聊 · 汇总：豆包 Agent<br>
+  与《机械启元DS性能数据报告》配套 · 报告为内部资料，数据口径以各原始记录为准
+</footer>
+
+<script>
+  const secs=[...document.querySelectorAll('section[id]')];
+  const links=[...document.querySelectorAll('nav.toc a')];
+  const io=new IntersectionObserver(es=>{
+    es.forEach(e=>{ if(e.isIntersecting){
+      links.forEach(l=>l.classList.toggle('act',l.getAttribute('href')==='#'+e.target.id));
+    }});
+  },{rootMargin:'-25% 0px -65% 0px'});
+  secs.forEach(s=>io.observe(s));
+</script>
+</body>
+</html>

@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>机械启元 DS 性能数据报告</title>
+<style>
+  :root{
+    --bg:#0b1020; --bg2:#0e1428; --panel:#141b31; --panel2:#1a2340;
+    --line:#26304f; --text:#e8eef9; --muted:#93a1bd; --dim:#6b7a99;
+    --cyan:#4cc9f0; --teal:#38e1d4; --orange:#ffb454; --red:#ff6b6b;
+    --green:#4ade80; --purple:#a78bfa; --blue:#60a5fa;
+    --radius:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{background:var(--bg);color:var(--text);font-family:"PingFang SC","Microsoft YaHei","Segoe UI",system-ui,-apple-system,sans-serif;line-height:1.7;font-size:15px}
+  a{color:var(--cyan);text-decoration:none}
+  a:hover{text-decoration:underline}
+
+  .wrap{max-width:1180px;margin:0 auto;padding:0 24px}
+
+  /* header */
+  header.hero{background:linear-gradient(135deg,#0d1733 0%,#101a3a 55%,#0f2246 100%);border-bottom:1px solid var(--line);padding:52px 0 34px;position:relative;overflow:hidden}
+  header.hero::before{content:"";position:absolute;width:520px;height:520px;border-radius:50%;background:radial-gradient(circle,rgba(76,201,240,.14),transparent 65%);top:-220px;right:-120px}
+  header.hero::after{content:"";position:absolute;width:380px;height:380px;border-radius:50%;background:radial-gradient(circle,rgba(255,180,84,.10),transparent 65%);bottom:-200px;left:-100px}
+  .hero-inner{position:relative;z-index:1}
+  .badge{display:inline-block;font-size:12.5px;letter-spacing:2px;color:var(--teal);border:1px solid rgba(56,225,212,.35);background:rgba(56,225,212,.08);border-radius:999px;padding:3px 14px;margin-bottom:16px}
+  h1{font-size:34px;font-weight:700;letter-spacing:.5px}
+  h1 small{display:block;font-size:15px;color:var(--muted);font-weight:400;margin-top:10px;letter-spacing:0}
+  .meta{margin-top:18px;display:flex;flex-wrap:wrap;gap:10px}
+  .meta span{font-size:12.5px;color:var(--muted);background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:8px;padding:4px 12px}
+
+  /* nav */
+  nav.toc{position:sticky;top:0;z-index:50;background:rgba(11,16,32,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+  nav.toc .wrap{display:flex;gap:4px;overflow-x:auto;padding:10px 24px;scrollbar-width:none}
+  nav.toc .wrap::-webkit-scrollbar{display:none}
+  nav.toc a{white-space:nowrap;color:var(--muted);font-size:13.5px;padding:6px 13px;border-radius:8px;transition:.2s}
+  nav.toc a:hover{color:var(--text);background:rgba(255,255,255,.06);text-decoration:none}
+  nav.toc a.act{color:#0b1020;background:var(--cyan);font-weight:600}
+
+  main{padding:36px 0 20px}
+  section{margin-bottom:46px;scroll-margin-top:64px}
+  .sec-head{display:flex;align-items:baseline;gap:14px;margin-bottom:20px}
+  .sec-head .no{font-size:13px;color:var(--teal);font-weight:700;letter-spacing:1px;border:1px solid rgba(56,225,212,.4);border-radius:8px;padding:2px 10px;background:rgba(56,225,212,.07)}
+  .sec-head h2{font-size:23px;font-weight:700}
+  .sec-head .sub{font-size:13px;color:var(--dim)}
+
+  /* cards */
+  .grid{display:grid;gap:16px}
+  .kpi-grid{grid-template-columns:repeat(auto-fit,minmax(255px,1fr))}
+  .card{background:linear-gradient(160deg,var(--panel) 0%,var(--bg2) 100%);border:1px solid var(--line);border-radius:var(--radius);padding:20px 22px}
+  .kpi .label{font-size:13px;color:var(--muted)}
+  .kpi .value{font-size:27px;font-weight:700;margin:6px 0 4px;color:#fff}
+  .kpi .value em{font-style:normal;font-size:15px;color:var(--muted);font-weight:500}
+  .kpi .foot{font-size:12.5px;color:var(--dim)}
+  .kpi.c-cyan .value{color:var(--cyan)} .kpi.c-green .value{color:var(--green)}
+  .kpi.c-orange .value{color:var(--orange)} .kpi.c-teal .value{color:var(--teal)}
+  .kpi.c-red .value{color:var(--red)} .kpi.c-purple .value{color:var(--purple)}
+
+  /* tables */
+  .tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);background:var(--bg2)}
+  table{width:100%;border-collapse:collapse;font-size:13.8px;min-width:640px}
+  thead th{background:var(--panel2);color:var(--muted);font-weight:600;text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);white-space:nowrap}
+  tbody td{padding:10px 14px;border-bottom:1px solid rgba(38,48,79,.55);vertical-align:top}
+  tbody tr:last-child td{border-bottom:none}
+  tbody tr:hover td{background:rgba(76,201,240,.045)}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .good{color:var(--green);font-weight:600} .bad{color:var(--red);font-weight:600}
+  .warn{color:var(--orange);font-weight:600}
+  .tag{display:inline-block;font-size:11.5px;padding:1px 9px;border-radius:999px;border:1px solid;white-space:nowrap}
+  .tag.g{color:var(--green);border-color:rgba(74,222,128,.4);background:rgba(74,222,128,.08)}
+  .tag.o{color:var(--orange);border-color:rgba(255,180,84,.4);background:rgba(255,180,84,.08)}
+  .tag.b{color:var(--cyan);border-color:rgba(76,201,240,.4);background:rgba(76,201,240,.08)}
+  .tag.r{color:var(--red);border-color:rgba(255,107,107,.4);background:rgba(255,107,107,.08)}
+  .tag.p{color:var(--purple);border-color:rgba(167,139,250,.4);background:rgba(167,139,250,.08)}
+
+  /* charts */
+  .chart{background:linear-gradient(160deg,var(--panel) 0%,var(--bg2) 100%);border:1px solid var(--line);border-radius:var(--radius);padding:22px 24px 18px}
+  .chart h3{font-size:15.5px;font-weight:600;margin-bottom:4px}
+  .chart .note{font-size:12.5px;color:var(--dim);margin-bottom:16px}
+  .chart-grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(430px,1fr))}
+  .vbars{display:flex;align-items:flex-end;gap:26px;height:230px;padding:0 6px;border-bottom:2px solid var(--line)}
+  .vgroup{flex:1;display:flex;align-items:flex-end;gap:8px;height:100%;justify-content:center}
+  .vbar{flex:1;max-width:64px;border-radius:6px 6px 0 0;position:relative;min-width:20px}
+  .vbar .v{position:absolute;top:-24px;left:50%;transform:translateX(-50%);font-size:12.5px;font-weight:700;white-space:nowrap}
+  .vbar.b1{background:linear-gradient(180deg,var(--cyan),#2563eb)}
+  .vbar.b2{background:linear-gradient(180deg,#8b9bb8,#4a5a7c)}
+  .vbar.b3{background:linear-gradient(180deg,var(--teal),#0e9488)}
+  .vbar.bo{background:linear-gradient(180deg,var(--orange),#c2703c)}
+  .vbar.br{background:linear-gradient(180deg,var(--red),#a13b3b)}
+  .vbar.bg2{background:linear-gradient(180deg,var(--green),#177a48)}
+  .xlabels{display:flex;gap:26px;margin-top:8px}
+  .xlabels .xl{flex:1;text-align:center;font-size:12.5px;color:var(--muted)}
+  .legend{display:flex;gap:18px;margin-top:14px;flex-wrap:wrap}
+  .legend span{font-size:12.5px;color:var(--muted);display:inline-flex;align-items:center;gap:6px}
+  .dot{width:10px;height:10px;border-radius:3px;display:inline-block}
+
+  .hbars{display:flex;flex-direction:column;gap:11px}
+  .hbar-row{display:grid;grid-template-columns:170px 1fr 86px;align-items:center;gap:12px}
+  .hbar-row .hl{font-size:13px;color:var(--muted);text-align:right}
+  .hbar-row .track{background:rgba(255,255,255,.055);border-radius:6px;height:20px;overflow:hidden}
+  .hbar-row .fill{height:100%;border-radius:6px;background:linear-gradient(90deg,#1d6fa3,var(--cyan))}
+  .hbar-row .hv{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+  .hbar-row.f-top .fill{background:linear-gradient(90deg,#a13333,var(--red))}
+  .hbar-row.f-hi .fill{background:linear-gradient(90deg,#a1741f,var(--orange))}
+
+  /* callouts */
+  .callout{border-left:3px solid var(--cyan);background:rgba(76,201,240,.06);border-radius:0 10px 10px 0;padding:14px 18px;margin:16px 0;font-size:14px}
+  .callout.warn{border-color:var(--orange);background:rgba(255,180,84,.06)}
+  .callout.good{border-color:var(--green);background:rgba(74,222,128,.06)}
+  .callout .t{font-weight:700;margin-bottom:4px}
+  .callout ul{margin:4px 0 0 18px}
+  .callout li{margin:2px 0}
+
+  /* timeline */
+  .timeline{position:relative;padding-left:26px}
+  .timeline::before{content:"";position:absolute;left:7px;top:6px;bottom:6px;width:2px;background:var(--line)}
+  .tl-item{position:relative;padding:0 0 18px}
+  .tl-item::before{content:"";position:absolute;left:-24px;top:7px;width:10px;height:10px;border-radius:50%;background:var(--cyan);box-shadow:0 0 0 3px rgba(76,201,240,.18)}
+  .tl-item.red::before{background:var(--red);box-shadow:0 0 0 3px rgba(255,107,107,.18)}
+  .tl-item.green::before{background:var(--green);box-shadow:0 0 0 3px rgba(74,222,128,.18)}
+  .tl-item .d{font-size:12.5px;color:var(--teal);font-weight:700;letter-spacing:.5px}
+  .tl-item .h{font-weight:600;margin:2px 0}
+  .tl-item p{font-size:13.5px;color:var(--muted)}
+
+  .two-col{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media (max-width:900px){.two-col{grid-template-columns:1fr}.chart-grid{grid-template-columns:1fr}}
+
+  .src-list{font-size:13px;color:var(--muted)}
+  .src-list li{margin:7px 0}
+  .src-list .s{color:var(--dim);font-size:12px}
+
+  footer{border-top:1px solid var(--line);margin-top:30px;padding:26px 0 40px;color:var(--dim);font-size:12.5px;text-align:center}
+  .num-big{font-size:13.5px;font-weight:700}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap hero-inner">
+    <div class="badge">机械启元 · PROJECT X · UE5.4.3 Dedicated Server</div>
+    <h1>机械启元 DS 性能数据报告
+      <small>覆盖 基地 / 战区 / 大厅 / 夺金 / 团竞 全类 Dedicated Server 的压测、线上运行、根因分析与优化效果数据</small>
+    </h1>
+    <div class="meta">
+      <span>报告日期：2026-12-02</span>
+      <span>数据窗口：2025-12 ~ 2026-11</span>
+      <span>数据来源：企业内部飞书文档 / 知识库 / 项目群聊记录</span>
+      <span>汇总：豆包 Agent</span>
+    </div>
+  </div>
+</header>
+
+<nav class="toc">
+  <div class="wrap">
+    <a href="#summary" class="act">概览</a>
+    <a href="#arch">架构与配置</a>
+    <a href="#stress">压测数据</a>
+    <a href="#online">线上运行表现</a>
+    <a href="#rootcause">根因分析</a>
+    <a href="#leak">内存泄漏专项</a>
+    <a href="#optim">优化措施与效果</a>
+    <a href="#stability">承载与稳定性</a>
+    <a href="#conclusion">结论与建议</a>
+    <a href="#sources">数据来源</a>
+  </div>
+</nav>
+
+<main class="wrap">
+
+<!-- ============ 1 概览 ============ -->
+<section id="summary">
+  <div class="sec-head"><span class="no">01</span><h2>核心指标概览</h2><span class="sub">DS = Unreal Dedicated Server</span></div>
+  <div class="grid kpi-grid">
+    <div class="card kpi c-cyan">
+      <div class="label">战区 DS 承载基线（Iris 后）</div>
+      <div class="value">国内 75 人 / 海外 60 人 <em>@15~18 FPS</em></div>
+      <div class="foot">国内主频 3.2G、海外 2.6G 机器实测预期 · 2026-09-17 Iris 压测</div>
+    </div>
+    <div class="card kpi c-teal">
+      <div class="label">大厅 DS 承载基线</div>
+      <div class="value">350 人 <em>线上验证 / 500 人上限</em></div>
+      <div class="foot">Shipping 包保守预计 411~528 人；主要瓶颈是高并发登录冲击而非在线数</div>
+    </div>
+    <div class="card kpi c-green">
+      <div class="label">基地容器密度（7C58.5G）</div>
+      <div class="value">60 DS <em>→ 可上调 100</em></div>
+      <div class="foot">CPU 峰值 50.6% · 内存峰值 25.7G，对标《文明》8C64G 跑 100 基地</div>
+    </div>
+    <div class="card kpi c-purple">
+      <div class="label">Iris 网络同步收益</div>
+      <div class="value">NetBroadcast <em>-40.6%</em> · SFPS <em>+55.7%</em></div>
+      <div class="foot">百人在线 NetBroadcastTickTime 103.44ms → 61.46ms；SFPS 5.40 → 8.29</div>
+    </div>
+    <div class="card kpi c-red">
+      <div class="label">DS 内存泄漏（已根治）</div>
+      <div class="value">≈4 G/天 <em>→ 0</em></div>
+      <div class="foot">虚幻引擎原生 Bug（FRepChangelistState 析构缺陷）· 2026-08-28 线上验证归零</div>
+    </div>
+    <div class="card kpi c-orange">
+      <div class="label">低帧告警改善（8/23 → 8/30）</div>
+      <div class="value">79 → 38 <em>-51.9%</em></div>
+      <div class="foot">同口径对比：RepTick -15.0% · PhysTick -24.1% · 严重下探（&lt;12FPS）清零</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 2 架构与配置 ============ -->
+<section id="arch">
+  <div class="sec-head"><span class="no">02</span><h2>服务器架构与资源配置</h2><span class="sub">K8s 容器化 · Serverless 弹性</span></div>
+
+  <div class="callout">
+    <div class="t">架构要点</div>
+    UE DS 通过 KEDA + OKG 实现「负载感知 → 自动决策 → 实例调整」闭环；认证/服务列表拆分为无状态模块；DS 专项治理三件套：<b>预热机制</b>（创角等关键时点预激活）、<b>智能调度</b>（结合匹配队列/负载/伸缩模式）、<b>内存共享</b>（加速实例启动）。战斗服容器化 Serverless 部署，综合利用率提升约 30%。
+  </div>
+
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(330px,1fr));margin-top:16px">
+    <div class="card">
+      <div class="t" style="font-weight:700;margin-bottom:10px">物理机型</div>
+      <div class="tbl-wrap"><table style="min-width:0">
+        <thead><tr><th>区域</th><th>CPU</th><th>主频特性</th></tr></thead>
+        <tbody>
+          <tr><td>国内（阿里云）</td><td>Intel Xeon Granite Rapids</td><td>主频 3.2G / 全核睿频 3.6G / 单核 3.9G</td></tr>
+          <tr><td>海外（腾讯云）</td><td>AMD EPYC Genoa</td><td>睿频 3.7G（海外可购最优性价比机型）</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+    <div class="card">
+      <div class="t" style="font-weight:700;margin-bottom:10px">容器资源规格（典型）</div>
+      <div class="tbl-wrap"><table style="min-width:0">
+        <thead><tr><th>DS 类型</th><th>规格 / 容器</th><th>子进程</th></tr></thead>
+        <tbody>
+          <tr><td>基地 DS</td><td>7C / 58.5G</td><td class="num">60</td></tr>
+          <tr><td>PC 战区 DS</td><td>2.2C / 10.5G</td><td class="num">1</td></tr>
+          <tr><td>大厅 DS</td><td>1.5~2C / 4~6G</td><td class="num">9</td></tr>
+          <tr><td>移动战区（国内）</td><td>CPU limit 上限 16 核</td><td class="num">8</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(330px,1fr));margin-top:16px">
+    <div class="card">
+      <div class="t" style="font-weight:700;margin-bottom:10px">在线人数上限配置（线上口径）</div>
+      <div class="tbl-wrap"><table style="min-width:0">
+        <thead><tr><th>场景</th><th>上限口径</th><th>数值</th></tr></thead>
+        <tbody>
+          <tr><td>大厅 DS</td><td>在线上限（保守）</td><td class="num">350 人（可逐渐放开）</td></tr>
+          <tr><td>战区（外围服匹配）</td><td>warZoneOnlineNumMatchLimit</td><td class="num">70 人</td></tr>
+          <tr><td>战区（国服 RoleNumLimit）</td><td>策划配置</td><td class="num">50 人</td></tr>
+          <tr><td>战区注册上限</td><td>初始 → 扩容后</td><td class="num">75 → 1500</td></tr>
+          <tr><td>基地（单 DS 注册 / 在线）</td><td>初始</td><td class="num">100 / 50</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+    <div class="card">
+      <div class="t" style="font-weight:700;margin-bottom:10px">配套依赖容量</div>
+      <div class="tbl-wrap"><table style="min-width:0">
+        <thead><tr><th>项目</th><th>数据</th></tr></thead>
+        <tbody>
+          <tr><td>MongoDB 连接（每 DS）</td><td>平均 +5 连接</td></tr>
+          <tr><td>MongoDB 连接（1000 人全基地）</td><td>5000+ 连接（采购 ≥5000）</td></tr>
+          <tr><td>动态扩容检测频率（高峰）</td><td>30 分钟 / 轮</td></tr>
+          <tr><td>国内 OB2 开服基地预备</td><td>2400 → 3600 → 4800 → 6000（瞬时承载）</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+
+  <div class="callout" style="margin-top:16px">
+    <div class="t">性能监控埋点（BDC）</div>
+    DS 侧关键埋点：<b>dsfpswarning</b>（DS 帧率过低上报：dsid + fps）、<b>onlinenum</b>（每 5s 全局在线）、<b>onlinenum2</b>（基地 / 夺金 / 战区分类在线）。线上另有 DS_LowServerFPS 低帧告警日志，输出 CurrentFPS / AverageFPS 与 Significance Info（Actor / 物理 / AI / Rep 各级耗时），是本报告线上样本的主要来源。
+  </div>
+</section>
+
+<!-- ============ 3 压测数据 ============ -->
+<section id="stress">
+  <div class="sec-head"><span class="no">03</span><h2>压测数据</h2><span class="sub">三轮专项压测：容器密度 / 大厅承载 / Iris 百人级</span></div>
+
+  <!-- 3.1 -->
+  <div class="card" style="margin-bottom:16px">
+    <div style="font-weight:700;font-size:16px;margin-bottom:4px">3.1 全链路 DS 压力测试（2026-02-10）</div>
+    <div style="font-size:13px;color:var(--dim);margin-bottom:14px">60 人真人压测：基地满员 + PC 战区 · 审核服环境 · 记录人：李明 / 吕书顺</div>
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px">
+      <div class="kpi card c-cyan" style="background:rgba(76,201,240,.05)"><div class="label">基地容器（7C58.5G × 60DS）</div><div class="value" style="font-size:22px">CPU 峰值 50.6%</div><div class="foot">峰值时刻 15:15</div></div>
+      <div class="kpi card c-teal" style="background:rgba(56,225,212,.05)"><div class="label">基地容器内存峰值</div><div class="value" style="font-size:22px">25.7 G</div><div class="foot">15:00→16:13 由 18.6G 爬升至 25.7G</div></div>
+      <div class="kpi card c-orange" style="background:rgba(255,180,84,.05)"><div class="label">PC 战区容器（2.2C10.5G × 1DS）</div><div class="value" style="font-size:22px">CPU 峰值 70.8%</div><div class="foot">16:32 左右</div></div>
+      <div class="kpi card c-purple" style="background:rgba(167,139,250,.05)"><div class="label">PC 战区内存峰值</div><div class="value" style="font-size:22px">6.8 G</div><div class="foot">区间 5.6~6.8G 波动</div></div>
+    </div>
+    <div class="callout good" style="margin:16px 0 4px">
+      <div class="t">压测结论</div>
+      <ul>
+        <li>DS 帧率层面<b>未出现任何压力或瓶颈</b>（当日最大在线未到 70+，属于未饱和验证）。</li>
+        <li>单容器基地可由 60 DS <b>上调至 100 DS</b>（对标《文明》8C64G 机器跑 100 基地）；线上初始仍暂定 60，视线上富余度维护期上调。</li>
+        <li>当轮压测包存在「做饭崩溃」缺陷：12 个有状态 DS 崩溃 1 个；基地全量拉起统计内存未受影响。</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- 3.2 -->
+  <div class="chart" style="margin-bottom:16px">
+    <h3>3.2 大厅 DS 承载压测（2026-06-25~26）</h3>
+    <div class="note">压测机 i7-13700K / i7-12700K · 无头客户端脚本 · 开发包实测 SFPS</div>
+    <div class="vbars">
+      <div class="vgroup"><div class="vbar b1" style="height:88.9%"><span class="v">40Hz</span></div></div>
+      <div class="vgroup"><div class="vbar b1" style="height:88.9%"><span class="v">40Hz</span></div></div>
+      <div class="vgroup"><div class="vbar bo" style="height:48.9%"><span class="v">22Hz</span></div></div>
+    </div>
+    <div class="xlabels"><div class="xl">90 人在线<br>无瓶颈（实际 &gt;40）</div><div class="xl">190 人在线<br>可保 40Hz</div><div class="xl">300 人在线<br>CPU 拉满</div></div>
+    <div class="legend"><span><i class="dot" style="background:var(--cyan)"></i>开发包 SFPS</span><span><i class="dot" style="background:var(--orange)"></i>达到 CPU 瓶颈</span></div>
+  </div>
+
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:16px">
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>在线人数</th><th>开发包实测</th><th>Shipping 包预估</th></tr></thead>
+        <tbody>
+          <tr><td class="num">90</td><td>40Hz 无瓶颈</td><td>—</td></tr>
+          <tr><td class="num">190</td><td>40Hz 可保</td><td>—</td></tr>
+          <tr><td class="num">300</td><td>22Hz（CPU 拉满）</td><td>—</td></tr>
+          <tr><td class="num">350</td><td>丝滑舒适</td><td>如玩单机</td></tr>
+          <tr><td class="num">400</td><td>没啥压力</td><td>丝滑舒适</td></tr>
+          <tr><td class="num">500</td><td>正常偶卡（8FPS）</td><td>10FPS 正常体验</td></tr>
+          <tr><td class="num">600~750</td><td>压力很大（约 5FPS）</td><td>约 7.5FPS（可尝试）</td></tr>
+          <tr><td class="num">1000</td><td>没法玩</td><td>追梦意义不大</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:10px">大厅 DS 压测关键结论</div>
+      <ul style="font-size:13.8px;color:var(--muted);margin-left:18px">
+        <li>CPU 是瓶颈，内存充裕（独占内存实测最高 <b>1.6G</b>）；物理硬件先于 DS 到瓶颈。</li>
+        <li>在线人数与 CPU 占用近似<b>正相关（n 而非 n²）</b>；人均每帧预算约 <b>200μs</b>。</li>
+        <li>Shipping 包保守预计承载 <b>411~528 人</b>；开服建议：保守 400 / 乐观 500 人。</li>
+        <li>建议每进程 CPU <b>1.5~2 核</b>、内存 4~6G（CPU:内存 1:4 机型）。</li>
+        <li>线上验证：高在线网络同步无压力，300~350 人经过线上考验（详见第 5 节）。</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- 3.3 -->
+  <div class="chart" style="margin-top:16px">
+    <h3>3.3 Iris 网络框架百人级压测（2026-09-17）</h3>
+    <div class="note">100~120 人 / 800 部件专用房 / 炮台+熔炼开启 / 据点 PVP / 满员 1 小时 · SFPS 对比（战区 DS FPS 上限配置 25）</div>
+    <div class="vbars">
+      <div class="vgroup">
+        <div class="vbar b1" style="height:69%;max-width:56px"><span class="v">8.29</span></div>
+        <div class="vbar b2" style="height:45%;max-width:56px"><span class="v">5.40</span></div>
+      </div>
+      <div class="vgroup">
+        <div class="vbar b3" style="height:94%;max-width:56px"><span class="v">11.29</span></div>
+        <div class="vbar b2" style="height:62%;max-width:56px"><span class="v">7.40</span></div>
+      </div>
+    </div>
+    <div class="xlabels"><div class="xl">高负载窗口<br>Iris 98.0 人 vs RG 97.4 人<br>（建筑 132K vs 144K）</div><div class="xl">中负载窗口<br>Iris 81.1 人 vs RG 82.0 人</div></div>
+    <div class="legend">
+      <span><i class="dot" style="background:var(--cyan)"></i>Iris</span>
+      <span><i class="dot" style="background:#8b9bb8"></i>ReplicationGraph</span>
+      <span>匹配窗口观测差 <b class="warn">+55.7%</b>（RG 同窗口建筑多约 12,142，差值不能全归因复制模式）</span>
+    </div>
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin-top:16px">
+      <div class="card" style="padding:14px 16px"><div style="font-size:12.5px;color:var(--dim)">NetBroadcastTickTime（百人在线均值）</div><div style="font-size:19px;font-weight:700">103.44ms → 61.46ms <span class="good" style="font-size:14px">-40.6%（+68.8%）</span></div></div>
+      <div class="card" style="padding:14px 16px"><div style="font-size:12.5px;color:var(--dim)">承载预期 · 国内（主频 3.2G）</div><div style="font-size:19px;font-weight:700">75 人同服 @ 15~18 FPS</div></div>
+      <div class="card" style="padding:14px 16px"><div style="font-size:12.5px;color:var(--dim)">承载预期 · 海外（主频 2.6G）</div><div style="font-size:19px;font-weight:700">60 人同服 @ 15~18 FPS</div></div>
+    </div>
+    <div class="callout" style="margin-bottom:0">
+      <b>结论：</b>建议国内按 75 人 / 海外按 60 人作为战区同时在线基线；Shipping 包效率更高，线上玩家建造量大概率低于压测专用房。注：该结论不适用于大厅（无多余同步逻辑）。Iris 迁移过程中的配套问题（安卓 Protocol Mismatch、DS 启动脚本参数重复、exitCode=139 等 38 条崩溃相关）已随 OB2 版本修复收敛。
+    </div>
+  </div>
+</section>
+
+<!-- ============ 4 线上运行表现 ============ -->
+<section id="online">
+  <div class="sec-head"><span class="no">04</span><h2>线上运行表现</h2><span class="sub">低帧告警样本 / 战区生命周期 / 大厅 23 点特征</span></div>
+
+  <div class="chart" style="margin-bottom:16px">
+    <h3>4.1 线上低帧告警样本（DS_LowServerFPS 抽样）</h3>
+    <div class="note">战区 DS FPS 上限配置为 25；告警触发时输出 CurrentFPS / AverageFPS 与分项耗时</div>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>时间</th><th>场景</th><th class="num">在线</th><th class="num">Current / Avg FPS</th><th>当时特征 / 归因</th></tr></thead>
+        <tbody>
+          <tr><td>2026-01-21</td><td>dev 战局 PC · 新手战区</td><td class="num">2</td><td class="num bad">4.62 / 4.19</td><td>PhysTickTime 高达 231.92ms（异常单帧）</td></tr>
+          <tr><td>2026-05-11</td><td>东南亚 战局 PC · 新手战区</td><td class="num">44</td><td class="num warn">10.90 / 10.76</td><td>怪物 219 · RepActor 82,192 · 物理粒子 24 万+</td></tr>
+          <tr><td>2026-07-11</td><td>东南亚 战局移动 · 新手战区</td><td class="num">—</td><td class="num warn">8.17 / 14.85</td><td>物理/网络同步分项偏高</td></tr>
+          <tr><td>2026-07-14</td><td>东南亚 战局移动 · 高端战区</td><td class="num">5</td><td class="num bad">3.77 / 3.74</td><td>RepTickTime 11.09ms · 长时间运行对局</td></tr>
+          <tr><td>2026-07-20</td><td>东南亚 战局移动 · 新手战区</td><td class="num">30</td><td class="num warn">11.97 / 15.00</td><td>深夜 2 点 30 人在线持续游玩（需求旺盛信号）</td></tr>
+          <tr><td>2026-07-21</td><td>战区（线上回测样本）</td><td class="num">91</td><td class="num">15.86 / 14.82</td><td>RepActor 27,879（Dormant 25,739）· 建筑密集</td></tr>
+          <tr><td>2026-07-28</td><td>国服 大厅（核爆瞬间）</td><td class="num">100+</td><td class="num bad">4.10 / 4.99</td><td>约 65 个战区玩家同一秒集中回流至唯一大厅 DS 集中结算</td></tr>
+          <tr><td>2026-08-16</td><td>东南亚 大厅</td><td class="num">147</td><td class="num bad">0.50 / 4.99</td><td>最贵帧 WorldTick 3722ms · 帧率拉扯严重</td></tr>
+          <tr><td>2026-09-08</td><td>dev 战区（对比实验）</td><td class="num">2</td><td class="num bad">5.0 锁死</td><td>无怪时稳定 ~25FPS；3 怪掉至 5~9；15 怪 + 34 建筑锁死 5.0（怪物 AI Tick 是元凶）</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:16px">
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:10px">战区 DS 生命周期回测（53201002 等典型战区）</div>
+      <ul style="font-size:13.8px;color:var(--muted);margin-left:18px">
+        <li><b>前期：</b>在线人数高，但战局不怎么卡，性能压力低。</li>
+        <li><b>中期（3~4 天）：</b>在线中等、建筑数达峰值、怪物多、抄家活跃 → 性能压力最大。</li>
+        <li><b>后期：</b>服霸制霸、建筑与活跃度收敛 → 压力回落。</li>
+        <li><b>Day3 黄金时段超 83% 时间 &gt; 20 SFPS</b>；怪物 &lt; 210 时 48 人在线 / 13,000 建筑仍可满帧 25；250 怪时约 20 帧；90 人以下基本满帧，100+ 开始掉帧。</li>
+        <li><b>关键洞察：在线人数上限与性能压力上限在时间上错开</b>，可利用该特性做在线人数策略。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:10px">大厅 DS 23:00 高峰画像（线上实测）</div>
+      <ul style="font-size:13.8px;color:var(--muted);margin-left:18px">
+        <li>单连接网络同步开支约 <b>0.1695ms/帧</b>（战区约 0.5ms，为大厅 3 倍）。</li>
+        <li>350 人在线网络同步 59.3ms；249 人仅 75ms → 保 10 帧可达 <b>340 人在线</b>。</li>
+        <li><b>主要压力是高并发登录冲击</b>：单人单次登录贡献 67ms；核爆瞬间 GameTickWaitTime 被强行分配 88ms 空闲（"越忙越急不起来"）。</li>
+        <li>BDC 埋点上报效率低：挑挑拣拣核心逻辑仅 4.3ms，BDC 上报占 23ms；60 秒主线程中约 2 秒全是 BDC。</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="chart" style="margin-top:16px">
+    <h3>4.2 优化前后同口径对比（8/23 vs 8/30，维护后第 3 天）</h3>
+    <div class="note">低帧告警触发时点样本 · 各组按自身量纲归一化，具体数值见柱上标签</div>
+    <div class="vbars" style="gap:34px">
+      <div class="vgroup"><div class="vbar br" style="height:99%;max-width:58px"><span class="v">79</span></div><div class="vbar bg2" style="height:48%;max-width:58px"><span class="v">38</span></div></div>
+      <div class="vgroup"><div class="vbar b2" style="height:89%;max-width:58px"><span class="v">14.27</span></div><div class="vbar b1" style="height:94%;max-width:58px"><span class="v">14.96</span></div></div>
+      <div class="vgroup"><div class="vbar br" style="height:95%;max-width:58px"><span class="v">30.28</span></div><div class="vbar bg2" style="height:80%;max-width:58px"><span class="v">25.74</span></div></div>
+      <div class="vgroup"><div class="vbar br" style="height:90%;max-width:58px"><span class="v">8.14</span></div><div class="vbar bg2" style="height:69%;max-width:58px"><span class="v">6.18</span></div></div>
+    </div>
+    <div class="xlabels" style="gap:34px">
+      <div class="xl">低帧告警数（条）<br><span class="good">-51.9%</span></div>
+      <div class="xl">AverageFPS 均值<br><span class="good">最低值 9.93 → 14.62</span></div>
+      <div class="xl">RepTickTime（ms）<br><span class="good">-15.0%</span></div>
+      <div class="xl">PhysTickTime（ms）<br><span class="good">-24.1%</span></div>
+    </div>
+    <div class="legend">
+      <span><i class="dot" style="background:var(--red)"></i>8/23（优化前）</span>
+      <span><i class="dot" style="background:var(--green)"></i>8/30（优化后）</span>
+      <span>且 8/30 负载更高：平均在线 +10.5% · Actor +7.9% · 怪物 +5.4%；AverageFPS&lt;12 的告警由 7 条降为 0</span>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 5 根因分析 ============ -->
+<section id="rootcause">
+  <div class="sec-head"><span class="no">05</span><h2>性能瓶颈根因分析</h2><span class="sub">战区 DS 60 秒全拆解 / 大厅 DS 帧预算模型</span></div>
+
+  <div class="chart" style="margin-bottom:16px">
+    <h3>5.1 战区 DS 在线 65 人 · 60 秒采样全拆解（2026-07-19）</h3>
+    <div class="note">该分钟服务器 294 帧 · 平均每帧 204ms · 平均帧率 4.90 · 建筑不多但玩家周围建筑密集</div>
+    <div class="hbars">
+      <div class="hbar-row f-top"><span class="hl">属性同步（本体）</span><div class="track"><div class="fill" style="width:95%"></div></div><span class="hv">11.4 s</span></div>
+      <div class="hbar-row"><span class="hl">RPC 计算（移动占 60%）</span><div class="track"><div class="fill" style="width:58%"></div></div><span class="hv">7.0 s</span></div>
+      <div class="hbar-row f-hi"><span class="hl">移动组件 Tick（怪 4s/真人 1s）</span><div class="track"><div class="fill" style="width:42%"></div></div><span class="hv">5.0 s</span></div>
+      <div class="hbar-row f-hi"><span class="hl">EndPhysics 空闲等待</span><div class="track"><div class="fill" style="width:42%"></div></div><span class="hv">5.0 s</span></div>
+      <div class="hbar-row"><span class="hl">Actor 收集（建筑密集）</span><div class="track"><div class="fill" style="width:32%"></div></div><span class="hv">3.8 s</span></div>
+      <div class="hbar-row"><span class="hl">炮塔计算（优化前版本）</span><div class="track"><div class="fill" style="width:32%"></div></div><span class="hv">3.8 s</span></div>
+      <div class="hbar-row"><span class="hl">导航网格更新</span><div class="track"><div class="fill" style="width:8%"></div></div><span class="hv">0.94 s</span></div>
+      <div class="hbar-row"><span class="hl">角色 Tick 计算</span><div class="track"><div class="fill" style="width:3.5%"></div></div><span class="hv">0.4 s</span></div>
+    </div>
+  </div>
+
+  <div class="two-col">
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:10px">战区 DS 已确认的瓶颈点</div>
+      <ul style="font-size:13.8px;color:var(--muted);margin-left:18px">
+        <li><b>炮塔索敌 Tick：</b>全图 717 个炮塔空转即带 ~180ms 开销；高端战区单次 tick 1.35ms vs 新手 0.36ms；炮塔持续扫描全图野怪但不打。</li>
+        <li><b>GetAllPlayersInRangeByLocation：</b>炮台 200 米范围在高端战区覆盖 700~1000 建筑，Cell（50M）内 Actor 遍历是大头。</li>
+        <li><b>EndPhysics 严重浪费：</b>多人物理世界中平均每帧空闲 17ms 等待物理解算。</li>
+        <li><b>无人机 Mesh：</b>单个无人机 XSkeletalMeshComponent 开支 11.2ms，一动即掉帧。</li>
+        <li><b>AI 感知：</b>STAT_AI_PerceptionSys 单分钟 7.3s（超预期）；Chaos 物理 3.7s/min。</li>
+        <li><b>长跑内存：</b>战区 Pod 内存偏高（8~11G vs 常规 4~5G），17h+ 对局存在实体/内存累积。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:10px">帧率预估推演（65 人在线样本）</div>
+      <div class="tbl-wrap"><table style="min-width:0">
+        <thead><tr><th>优化假设</th><th class="num">预估每帧</th><th class="num">预估帧率</th></tr></thead>
+        <tbody>
+          <tr><td>现状</td><td class="num">204.0 ms</td><td class="num">4.90</td></tr>
+          <tr><td>炮塔索敌优化 40 倍（3.8s→0.1s）</td><td class="num">191.4 ms</td><td class="num">5.22</td></tr>
+          <tr><td>建筑 Actor Gather 优化 40 倍</td><td class="num">178.8 ms</td><td class="num">5.59</td></tr>
+          <tr><td>EndPhysics 浪费清零（每帧 -17ms）</td><td class="num">161.8 ms</td><td class="num">6.17</td></tr>
+        </tbody>
+      </table></div>
+      <div class="callout warn" style="margin:12px 0 0">
+        <b>结论：单项优化无质变</b>——核心因素几十种、单项贡献 0.2%~5% 浮动，必须多项叠加。另有经验模型：RPC + 网络同步 ≈ <b>1 人 1ms</b>，100 人在线即 100ms 净开销（约 10 帧水平）。
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <div style="font-weight:700;margin-bottom:10px">大厅 DS 帧预算与 RPC 排行（线上 23 点实测）</div>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>项目</th><th class="num">数值</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>人均每帧预算</td><td class="num">≈200 μs</td><td>大厅设计基线（压测反推：500 人 @10FPS）</td></tr>
+        <tr><td>单连接网络同步</td><td class="num">0.1695 ms/帧</td><td>PushModel 优化后，Controller+Character 恒定 0.22ms 基准</td></tr>
+        <tr><td>单人单次登录</td><td class="num bad">67 ms</td><td class="bad">高并发登录冲击是大厅主要压力源</td></tr>
+        <tr><td>挑挑拣拣 RPC</td><td class="num">4.3 ms 核心 + 23 ms BDC 上报</td><td class="warn">BDC 上报是核心逻辑的 5 倍以上</td></tr>
+        <tr><td>整理储物箱 RPC</td><td class="num">18 ms / 次</td><td>物品多时单帧同步 rep 188ms</td></tr>
+        <tr><td>任务道具提交 ServerHandOverItem</td><td class="num">32.8 ms / 次</td><td>RPC 排行榜首</td></tr>
+        <tr><td>核爆瞬间 GameTickWaitTime</td><td class="num bad">88 ms</td><td>低帧时 DS 反而强行分配空闲时间，严重浪费</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<!-- ============ 6 内存泄漏专项 ============ -->
+<section id="leak">
+  <div class="sec-head"><span class="no">06</span><h2>DS 内存泄漏专项（已根治）</h2><span class="sub">2026-08-04 ~ 08-24 · 20 天攻坚复盘</span></div>
+
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(250px,1fr));margin-bottom:16px">
+    <div class="card kpi c-red"><div class="label">泄漏量级（修复前）</div><div class="value">≈4 G/天 <em>单进程 3.17G</em></div><div class="foot">国服大厅 DS，54G 内存上限两天内不会崩，维护重启即清空</div></div>
+    <div class="card kpi c-orange"><div class="label">泄漏速率（微观）</div><div class="value">≈50 KB / 次上下线</div><div class="foot">2 万次上下线 ≈ 1G，与线上观测数量级吻合</div></div>
+    <div class="card kpi c-green"><div class="label">修复后（8-28 线上验证）</div><div class="value">0 <em>大厅 + 战区全部归零</em></div><div class="foot">内网 dev/release 验证：LLM 计数回落为 0</div></div>
+  </div>
+
+  <div class="two-col">
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:12px">排查时间线</div>
+      <div class="timeline">
+        <div class="tl-item red"><div class="d">07-29</div><div class="h">发现大厅 DS 内存泄漏</div><p>在线人数归零后内存仍不回落，7 天 WSS 持续上升。</p></div>
+        <div class="tl-item"><div class="d">08-04</div><div class="h">量化：国服大厅平均 4G/天</div><p>初步怀疑 RepGraph 旧账 / 挂件（15234 个 × 5KB ≈ 76MB，量级不够）。</p></div>
+        <div class="tl-item"><div class="d">08-12</div><div class="h">LLM 三级 Tag 锁定 CustomDelta</div><p>NetObjReplicator → Replicate → CustomDelta，占 Replicate 88%（FastArray delta 序列化路径）。</p></div>
+        <div class="tl-item"><div class="d">08-18</div><div class="h">缩小到 CustomDelta/SharedShadow</div><p>Rep History 记录用 shared 结构；Dump 表征与 LLM 完全背离（1G vs 100M）。</p></div>
+        <div class="tl-item"><div class="d">08-20</div><div class="h">本地稳定复现 + 战区同样泄漏</div><p>所有 DS（基地/战区/大厅/夺金）均有此问题；开 RepGraph 照样泄漏，排除该线路。</p></div>
+        <div class="tl-item"><div class="d">08-21</div><div class="h">根因定性：虚幻引擎原生 Bug</div><p>FRepChangelistState 析构顺序缺陷 → FastArray 嵌套堆分配从不析构；git blame 锁定 Epic 提交 905d6e274a57d（2024-06-17，UE 5.6 自带回归）。</p></div>
+        <div class="tl-item green"><div class="d">08-22</div><div class="h">修复提交（dev + release）</div><p>VS 调试决定性证据：DestructProperties 被跳过。修复：删 StaticBuffer.Empty()，保留 ~FRepStateStaticBuffer 兜底。</p></div>
+        <div class="tl-item green"><div class="d">08-24 / 08-28</div><div class="h">验证结案</div><p>内网验证回落 0；线上大厅 + 战区泄漏完全消除。玩家仍那批玩家，曲线对比明显。</p></div>
+      </div>
+    </div>
+    <div>
+      <div class="card" style="margin-bottom:16px">
+        <div style="font-weight:700;margin-bottom:10px">根因一句话</div>
+        <p style="font-size:14px;color:var(--muted)">Epic 2024 年提交的 <code style="color:var(--orange)">905d6e274a57d</code>（防 double-free 加固）中，<b>StaticBuffer.Empty() 只清裸字节、不调 DestructProperties</b>，导致 FastArray 套嵌套结构（如 FXItemData）的 shadow 内存永久泄漏——名字承诺与实现不符。所有使用传统同步框架的虚幻 DS 均受影响。</p>
+        <p style="font-size:13px;color:var(--dim);margin-top:8px">该修复对 UE 社区具备通用价值，项目组计划与 Epic 官方沟通；Iris 复制框架完全不走 legacy replication 路径，不受此 Bug 影响。</p>
+      </div>
+      <div class="card">
+        <div style="font-weight:700;margin-bottom:10px">同期配套修复：事件监听泄漏</div>
+        <ul style="font-size:13.8px;color:var(--muted);margin-left:18px">
+          <li>EventHandle 不清理：单次处理最多 400ms → 清理后平均 2.7ms。</li>
+          <li>修复后大厅 23 点登录冲击不再出现「连续 0~2 帧持续数分钟」，瞬时仅波动一帧（8-31 验证）。</li>
+          <li>战区「越跑越卡」与该问题相关，已随版本修复。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 7 优化措施与效果 ============ -->
+<section id="optim">
+  <div class="sec-head"><span class="no">07</span><h2>优化措施与量化效果</h2><span class="sub">已落地 / 已验证 / 进行中</span></div>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>优化项</th><th>类别</th><th>量化收益</th><th>状态</th></tr></thead>
+      <tbody>
+        <tr><td>SimulatePhysics 关闭（大厅）</td><td>帧率</td><td>每帧节省 300μs（跳过 TG_Start/EndPhysics 与布料解算）</td><td><span class="tag g">已落地</span></td></tr>
+        <tr><td>Ping 白名单禁用（大厅）</td><td>帧率</td><td>每人每帧节省 30μs（占 200μs 预算）</td><td><span class="tag g">已落地</span></td></tr>
+        <tr><td>DestroyDormantDynamicActors 摊平（CVar 双开关）</td><td>网络同步</td><td>每帧 2.9ms → 0.127ms（17 人回测）；65 人案例每帧 10.92ms → 0.168ms，人均每帧省 0.17ms</td><td><span class="tag g">已验证</span></td></tr>
+        <tr><td>PushModel SkipUndirty（UE 5.5 新特性）</td><td>网络同步</td><td>线上四份 Insights 对比验证通过</td><td><span class="tag g">已验证</span></td></tr>
+        <tr><td>PushModel 覆盖率专项</td><td>网络同步</td><td>通识性优化 99μs/人/帧；对大厅在线玩家预计 15%~30% 优化空间</td><td><span class="tag o">已开单</span></td></tr>
+        <tr><td>Server RPC 白名单</td><td>安全/性能</td><td>470 项 RPC 仅放开约 90 项</td><td><span class="tag g">已落地</span></td></tr>
+        <tr><td>错峰核爆策略</td><td>稳定性</td><td>核爆时间戳加随机延迟，削平 23:00 整点 DS/外围服/数据库三重尖峰</td><td><span class="tag g">已提交</span></td></tr>
+        <tr><td>引擎内存泄漏修复（FRepChangelistState）</td><td>内存</td><td>大厅 DS 4G/天 → 0；全部 DS 模式根治</td><td><span class="tag g">已上线</span></td></tr>
+        <tr><td>EventHandle 泄漏修复</td><td>帧率</td><td>单次 400ms → 2.7ms；23 点登录冲击不再持续低帧</td><td><span class="tag g">已上线</span></td></tr>
+        <tr><td>Iris 网络框架迁移（含 FastArray/Spatial Filter 等 21+ CL）</td><td>网络同步</td><td>NetBroadcastTickTime -40.6%，SFPS +55.7%；观战等配套功能同步改造</td><td><span class="tag b">OB2 采用</span></td></tr>
+        <tr><td>怪物生成双圈 + 延迟销毁</td><td>AI/世界</td><td>玩家朝向 180° 生成 + 对象池延迟销毁，削减 DS 怪物 Tick 总量</td><td><span class="tag g">已上线</span></td></tr>
+        <tr><td>怪物球体半径/高度参数下调（纯配置）</td><td>AI/物理</td><td>降低 DS 怪物物理开销（代价：怪物可视距离压缩）</td><td><span class="tag g">已上线</span></td></tr>
+        <tr><td>DS 低帧率多轮优化（角色倒地物理体 / navmeshtick / 怪物移动修复等）</td><td>综合</td><td>告警 79→38（-51.9%）、RepTick -15%、PhysTick -24%</td><td><span class="tag g">已上线</span></td></tr>
+        <tr><td>移动战区 CPU limit 扩容（国内）</td><td>资源</td><td>ds-mobile-100-1/2 CPU limit +2 核（上限 16 核），缓解高峰 CPU 打满</td><td><span class="tag g">已执行</span></td></tr>
+        <tr><td>服务器升配 Intel 主频 4.2（DS 负载提升行动项）</td><td>资源</td><td>海外最优为 AMD Genoa 3.7G（Intel 同级贵 40% 且缺货）；升配性价比待评估</td><td><span class="tag o">评估中</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============ 8 承载与稳定性 ============ -->
+<section id="stability">
+  <div class="sec-head"><span class="no">08</span><h2>承载与稳定性事件</h2><span class="sub">线上问题记录 · 处置与改进</span></div>
+
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>时间</th><th>事件</th><th>表现</th><th>处置 / 结论</th></tr></thead>
+      <tbody>
+        <tr><td>2026-02-10</td><td>压测包「做饭崩溃」</td><td>12 个有状态 DS 崩溃 1 个</td><td>规避玩法继续测试；后续修复（含对象池 WorldSystemPools 未加锁等 DS 崩溃专项）</td></tr>
+        <tr><td>2026-07-22</td><td>国内开服 · 战区突破在线上限</td><td>伸缩按「注册人数」而非在线校验，117 人挤入同一战区（230+ 注册）</td><td>增加在线人数兜底（达匹配阈值停止进人）；注册上限 75 → 1500</td></tr>
+        <tr><td>2026-07-22</td><td>战区 DS 启动失败</td><td>数据库表字段锁未释放 + Test 战区内存不足</td><td>Test 子进程调整为 5 个并增加 4G 内存</td></tr>
+        <tr><td>2026-07-22</td><td>基地开服容量爬坡</td><td>排队与扩容压力</td><td>基地服务器 2400 → 3600 → 4800 → 6000 瞬时承载（加 10 台，释放后退）</td></tr>
+        <tr><td>2026-07-28</td><td>核爆高峰大厅 DS 高并发</td><td>约 65 个战区玩家同一秒回流唯一大厅 DS，部分玩家退出后无法重进</td><td>错峰核爆（随机延迟数秒）；大厅切 Test 包采集 DS 性能定位瓶颈；关注 Cross Server 失败次数</td></tr>
+        <tr><td>2026-07（周度）</td><td>线上 BUG 治理</td><td>单周处理线上 BUG 54 条</td><td>含多项 DS 崩溃修复：WorldSystemPools 未加锁、UXDownloadFile 越界、国服战区 DS 崩溃、子弹命中偶现崩溃等</td></tr>
+        <tr><td>2026-09-10~20</td><td>Iris 迁移配套问题</td><td>安卓 Protocol Mismatch 掉线、DS 启动脚本参数重复、exitCode=139 等（38 条崩溃相关）</td><td>打包 target/插件补齐、启动脚本修复；95%+ 概率修复并随 OB2 收敛</td></tr>
+        <tr><td>2026-11-18~19</td><td>国内 OB2 开服</td><td>预下载 10,420 / 可进 3,488；ds-mobile-100-2 CPU 逼近 100%</td><td>资源快速调整（基地 100×60 子进程 → 6 个按需回收）；CPU limit +2 核至 16</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout" style="margin-top:16px">
+    <div class="t">客户端侧参考口径（非 DS）</div>
+    海外安卓崩溃率 0.26%、ANR 1.87%（崩溃率低，ANR 最高项已处理，定期 BDC 崩溃治理）；国内抖音渠道包崩溃 90% 源于该包更新问题，&gt;1.2.1 版本明显收敛。
+  </div>
+</section>
+
+<!-- ============ 9 结论与建议 ============ -->
+<section id="conclusion">
+  <div class="sec-head"><span class="no">09</span><h2>结论与建议</h2></div>
+
+  <div class="two-col">
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:10px;color:var(--teal)">核心结论</div>
+      <ul style="font-size:14px;color:var(--muted);margin-left:18px">
+        <li><b>承载基线已经建立：</b>大厅 350 人（瓶颈是登录冲击而非在线数）；战区 50 人稳定、Iris 后国内 75 / 海外 60 人 @15~18FPS；基地单容器 60 → 100 DS 可行。</li>
+        <li><b>战区低帧率是多因素叠加：</b>单项贡献 0.2%~5%，几十种因素叠加，无单一银弹，必须组合优化（炮塔索敌、Actor 收集、怪物 AI、物理空闲）。</li>
+        <li><b>引擎级内存泄漏已根治：</b>4G/天 → 0，且根因为 UE 引擎原生 Bug，修复对社区有外溢价值。</li>
+        <li><b>战区生命周期特性可用于运营：</b>在线高峰期（前期）性能压力小、中期压力大，人数策略可借力错峰。</li>
+        <li><b>成本侧：</b>战斗服容器化 Serverless 综合利用率 +30%；中间件账面成本换运维风险与人效。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:10px;color:var(--orange)">风险与建议</div>
+      <ul style="font-size:14px;color:var(--muted);margin-left:18px">
+        <li><b>BDC 中台效率：</b>挑挑拣拣上报 23ms vs 核心逻辑 4.3ms、60 秒主线程 2 秒 BDC——已到影响体验级别，需中台配合（进行中）。</li>
+        <li><b>登录初始化：</b>单人 67ms，高并发开服冲击的主要来源，建议优先优化任务加载与属性变化。</li>
+        <li><b>战区长跑：</b>Pod 内存 8~11G 偏高 + AI 感知 7.3s/min 超预期，建议保持「不在线玩家数据清理机制」与定期核爆。</li>
+        <li><b>观测方法：</b>性能观测锚定 19:00~23:00 黄金时段即可覆盖瓶颈；无人在线样本视为满帧排除。</li>
+        <li><b>待办清单：</b>无人机 Mesh（11.2ms/个）、EndPhysics 空闲利用（17ms/帧）、PushModel 覆盖专项（15~30% 空间）、服务器升配性价比评估。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 10 数据来源 ============ -->
+<section id="sources">
+  <div class="sec-head"><span class="no">10</span><h2>附录：数据来源</h2><span class="sub">企业内部资料 · 均可点击访问</span></div>
+  <div class="two-col">
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:10px">文档 / 知识库 / 表格</div>
+      <ul class="src-list" style="margin-left:18px">
+        <li><a href="https://bytedance.feishu.cn/wiki/XRECwTqFGiSP75kwdLRcq2RInub" target="_blank">【持续更新】大厅DS帧率性能优化报告</a><div class="s">杨晓阳 · 压测/根因/优化/回测全集</div></li>
+        <li><a href="https://bytedance.feishu.cn/wiki/YgwYwonbQiAMjKkIvQKcSIyxnEg" target="_blank">大厅DS 6月25日压测简况及数据收集</a><div class="s">杨晓阳 · 承载分级与 Shipping 预估</div></li>
+        <li><a href="https://bytedance.feishu.cn/wiki/R0NGwfud0isj7fktxhScT8khnbe" target="_blank">2026-09-17 Iris DS 压测</a><div class="s">张朋举 · Iris vs RepGraph 对比数据</div></li>
+        <li><a href="https://bytedance.feishu.cn/wiki/Yo3YwmEuqiDuHTkJWwwcNPOgnUd" target="_blank">虚幻引擎原生DS内存泄漏Bug排查复盘</a><div class="s">杨晓阳 · 20 天排查全记录</div></li>
+        <li><a href="https://bytedance.feishu.cn/wiki/FzEKwEG6eiGtdxknso6c2YBNnXd" target="_blank">机械启元服务器技术方案及成本对比分析报告</a><div class="s">陈文郁 · 架构与资源密度</div></li>
+        <li><a href="https://bytedance.feishu.cn/wiki/E2Pfw1YmginYOFkWC71cyoI3nPb" target="_blank">【机械启元】线上问题记录汇总</a><div class="s">武林杰 · 稳定性事件</div></li>
+        <li><a href="https://bytedance.feishu.cn/docx/NA6BdfdpYonIKTxNXh2c7qZVn7d" target="_blank">Iris 造成的Bug和问题汇总（2026年9月）</a><div class="s">张朋举 · 迁移配套问题</div></li>
+        <li><a href="https://bytedance.feishu.cn/wiki/EgiywBkX2isqJ0kaBYscV5A7nwg" target="_blank">20260731 技术部周报</a><div class="s">关宇 · 线上事务与崩溃治理</div></li>
+        <li><a href="https://herogames.feishu.cn/wiki/HrsvwOiA0iIZLkkvelZcvnQqnLh" target="_blank">DS 2026-02-10压力测试</a><div class="s">张朋举 · 首轮压测记录</div></li>
+        <li><a href="https://bytedance.feishu.cn/sheets/XjZ3s9v2GhO9QktHmYfcRCZXnMb" target="_blank">机械启元埋点需求（表格）</a><div class="s">胡杰 · dsfpswarning / onlinenum 埋点</div></li>
+      </ul>
+    </div>
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:10px">群聊记录</div>
+      <ul class="src-list" style="margin-left:18px">
+        <li>【机械启元】DS压力测试<span class="s">2026-02 压测执行与数据 · 关宇/李明/吕书顺/陈文郁</span></li>
+        <li>【OB1线上】DS低帧率性能优化<span class="s">8 月对比统计 · 李明</span></li>
+        <li>【OB1线上】大厅DS内存泄漏讨论群<span class="s">泄漏排查过程 · 杨晓阳/周明</span></li>
+        <li>【OB1】基地2期-大厅DS+原清档处理<span class="s">大厅线上状况与泄漏发现</span></li>
+        <li>【机械启元】技术&策划&TA群<span class="s">低帧告警样本与怪物 AI 分析</span></li>
+        <li>【机械启元】服务器沟通群<span class="s">承载参数 / 扩容 / MongoDB 连接</span></li>
+        <li>【机械启元】线上反馈群<span class="s">线上告警与核爆分析</span></li>
+        <li>【机械启元】国内正式服维护群<span class="s">开服资源配置与 CPU 扩容</span></li>
+        <li>【机械启元】服务器费用优化<span class="s">战区承载量化结论</span></li>
+        <li>【机械启元】技术任务协调 / 分支合并信息同步群<span class="s">怪物优化方案与上线 CL</span></li>
+      </ul>
+      <div class="callout" style="margin-top:12px;font-size:12.5px">
+        说明：本报告全部数值均取自上述内部资料的原始记录；群聊类来源记录于飞书会话，可在对应群内检索日期定位原文。数据窗口 2025-12 ~ 2026-11。
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  机械启元 DS 性能数据报告 · 生成于 2026-12-02 · 数据来源：企业内部飞书文档与群聊 · 汇总：豆包 Agent<br>
+  报告为内部资料，数据口径以各原始记录为准
+</footer>
+
+<script>
+  // nav active state on scroll
+  const secs=[...document.querySelectorAll('section[id]')];
+  const links=[...document.querySelectorAll('nav.toc a')];
+  const io=new IntersectionObserver(es=>{
+    es.forEach(e=>{ if(e.isIntersecting){
+      links.forEach(l=>l.classList.toggle('act',l.getAttribute('href')==='#'+e.target.id));
+    }});
+  },{rootMargin:'-25% 0px -65% 0px'});
+  secs.forEach(s=>io.observe(s));
+</script>
+</body>
+</html>

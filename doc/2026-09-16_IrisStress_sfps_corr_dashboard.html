@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SFPS 负载相关性</title>
+<style>
+:root {
+  color-scheme: light;
+  --plane: #f9f9f7;
+  --surface: #fcfcfb;
+  --ink: #0b0b0b;
+  --ink-2: #52514e;
+  --muted: #898781;
+  --grid: #e1e0d9;
+  --axis: #c3c2b7;
+  --border: rgba(11,11,11,0.10);
+  --s-sfps: #2a78d6;
+  --s-players: #eb6834;
+  --s-monsters: #1baf7a;
+  --s-building: #eda100;
+  --critical: #d03b3b;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --plane: #0d0d0d;
+    --surface: #1a1a19;
+    --ink: #ffffff;
+    --ink-2: #c3c2b7;
+    --muted: #898781;
+    --grid: #2c2c2a;
+    --axis: #383835;
+    --border: rgba(255,255,255,0.10);
+    --s-sfps: #3987e5;
+    --s-players: #d95926;
+    --s-monsters: #199e70;
+    --s-building: #c98500;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --plane: #0d0d0d;
+  --surface: #1a1a19;
+  --ink: #ffffff;
+  --ink-2: #c3c2b7;
+  --muted: #898781;
+  --grid: #2c2c2a;
+  --axis: #383835;
+  --border: rgba(255,255,255,0.10);
+  --s-sfps: #3987e5;
+  --s-players: #d95926;
+  --s-monsters: #199e70;
+  --s-building: #c98500;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--plane);
+  color: var(--ink);
+  font: 14px/1.6 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  padding: 28px 20px 48px;
+}
+.wrap { max-width: 980px; margin: 0 auto; }
+h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: 0.01em; }
+.meta { color: var(--muted); font-size: 12.5px; margin-bottom: 20px; }
+.meta code { color: var(--ink-2); }
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.tile {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 14px 12px;
+}
+.tile .k { color: var(--muted); font-size: 11.5px; letter-spacing: 0.04em; }
+.tile .v { font-size: 22px; font-weight: 650; line-height: 1.25; }
+.tile .s { color: var(--ink-2); font-size: 11.5px; }
+.tile .v small { font-size: 12px; font-weight: 500; color: var(--ink-2); }
+
+.findings {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 18px;
+  margin-bottom: 18px;
+}
+.findings h2 { font-size: 13px; color: var(--muted); margin: 0 0 8px; font-weight: 600; letter-spacing: 0.05em; }
+.findings ol { margin: 0; padding-left: 20px; }
+.findings li { margin: 5px 0; color: var(--ink-2); }
+.findings li strong { color: var(--ink); }
+.findings code { background: var(--plane); border-radius: 4px; padding: 0 4px; font-size: 12.5px; }
+
+.chartcard {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 14px 8px;
+  margin-bottom: 18px;
+}
+.legend {
+  display: flex; flex-wrap: wrap; gap: 6px 18px;
+  font-size: 12.5px; color: var(--ink-2);
+  padding: 2px 6px 8px;
+}
+.legend .chip { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+.legend .dip { color: var(--critical); }
+.panel { position: relative; }
+.panel canvas { display: block; width: 100%; height: 104px; cursor: crosshair; }
+#p0 canvas { height: 128px; }
+.panel .plabel {
+  position: absolute; top: 4px; left: 8px;
+  font-size: 12px; color: var(--ink-2);
+  pointer-events: none; background: color-mix(in srgb, var(--surface) 78%, transparent);
+  padding: 0 6px; border-radius: 4px;
+}
+.panel .plabel .chip { display: inline-block; width: 12px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+.panel .plabel b { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+.tooltip {
+  position: fixed; z-index: 10; pointer-events: none;
+  background: var(--surface); color: var(--ink);
+  border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.14);
+  padding: 7px 10px; font-size: 12px; line-height: 1.5;
+  display: none; white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.tooltip .tt { color: var(--muted); margin-bottom: 2px; }
+.tooltip .row { display: flex; gap: 6px; align-items: center; }
+.tooltip .row .chip { width: 10px; height: 3px; border-radius: 2px; flex: none; }
+.tooltip .row em { font-style: normal; margin-left: auto; padding-left: 14px; font-weight: 600; }
+.tooltip .row.crit { color: var(--critical); }
+
+.two-col { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(300px, 1fr); gap: 14px; margin-bottom: 18px; }
+@media (max-width: 720px) { .two-col { grid-template-columns: 1fr; } }
+.card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 14px 18px;
+}
+.card h2 { font-size: 13px; color: var(--muted); margin: 0 0 10px; font-weight: 600; letter-spacing: 0.05em; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 13px; }
+th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--grid); }
+th { color: var(--muted); font-weight: 500; font-size: 12px; }
+td.num, th.num { text-align: right; }
+.rneg { color: var(--critical); font-weight: 600; }
+.rpos { color: var(--ink); font-weight: 600; }
+.note { color: var(--muted); font-size: 12px; margin-top: 8px; }
+
+details.tbl { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 0; }
+details.tbl summary { cursor: pointer; padding: 12px 18px; font-size: 13px; color: var(--ink-2); user-select: none; }
+details.tbl summary:hover { color: var(--ink); }
+details.tbl .inner { max-height: 420px; overflow: auto; padding: 0 8px 8px; }
+footer { color: var(--muted); font-size: 12px; margin-top: 16px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SFPS 负载相关性</h1>
+  <div class="meta">
+    DS <code>2101002</code> · <span id="meta-range"></span> · 988 个采样点（5s 粒度）· 来源 XGameServer_20260916_170649 / _174501 / XServer.log
+  </div>
+
+  <div class="tiles" id="tiles"></div>
+
+  <div class="findings">
+    <h2>关键结论</h2>
+    <ol>
+      <li><strong>SFPS 全程接近满帧（目标 25）</strong>：均值 24.04，988 个采样中仅 <strong>10 个</strong>低于 10。绝对负载（67 人 / 9.3 万建筑）并未压垮帧率。</li>
+      <li><strong>掉帧由"建造爆发"触发，而非建筑总量</strong>：9 个掉帧点集中在 17:06–17:58 建筑数快速爬升段；最严重一次 17:52:21（SFPS <strong>5.8</strong>），前后 40 秒内建筑增量达 <strong>1218 栋/5s</strong>。瞬时放置压力（寻址+生成+复制标脏）是尖峰根因。</li>
+      <li><strong>相关性系数印证</strong>：SFPS 与建筑<em>增量</em> r = <strong>−0.37</strong>，强于与建筑<em>总量</em> r = −0.21。建筑总量与人数高度相关（r = 0.97），说明建筑随玩家在线持续累积，但只有增量爆发才打到帧率。</li>
+      <li><strong>空载低帧、有人即恢复</strong>：开服首采样 16:40:44（0 人 / 24807 建筑 / 炮台休眠）SFPS 仅 2.8，第一个玩家上线后立即回到 24.9 — 与已知"空载常驻建筑低帧"模式一致，属正常现象。</li>
+      <li><strong>怪物数与帧率相关性最弱</strong>（r = −0.13）：怪物峰值 185、均值 105 只，其 AI/复制开销在本次样本中不构成帧率瓶颈。</li>
+    </ol>
+  </div>
+
+  <div class="chartcard">
+    <div class="legend">
+      <span><span class="chip" style="background:var(--s-sfps)"></span>SFPS</span>
+      <span><span class="chip" style="background:var(--s-players)"></span>玩家数</span>
+      <span><span class="chip" style="background:var(--s-monsters)"></span>怪物数</span>
+      <span><span class="chip" style="background:var(--s-building)"></span>建筑数</span>
+      <span class="dip"><span class="chip" style="background:var(--critical); height:7px; width:7px; border-radius:50%"></span>掉帧点（SFPS&lt;10）</span>
+    </div>
+    <div class="panel" id="p0"><div class="plabel" id="l0"></div><canvas id="c0"></canvas></div>
+    <div class="panel" id="p1"><div class="plabel" id="l1"></div><canvas id="c1"></canvas></div>
+    <div class="panel" id="p2"><div class="plabel" id="l2"></div><canvas id="c2"></canvas></div>
+    <div class="panel" id="p3"><div class="plabel" id="l3"></div><canvas id="c3"></canvas></div>
+  </div>
+
+  <div class="two-col">
+    <div class="card">
+      <h2>Pearson 相关系数</h2>
+      <table>
+        <thead><tr><th>变量对</th><th class="num">r</th><th>解读</th></tr></thead>
+        <tbody>
+          <tr><td>SFPS × 建筑增量</td><td class="num rneg">−0.37</td><td>掉帧的真正驱动</td></tr>
+          <tr><td>SFPS × 建筑总量</td><td class="num rneg">−0.21</td><td>弱负，被饱和掩盖</td></tr>
+          <tr><td>SFPS × 玩家数</td><td class="num rneg">−0.21</td><td>弱负</td></tr>
+          <tr><td>SFPS × 怪物数</td><td class="num rneg">−0.13</td><td>最弱</td></tr>
+          <tr><td>建筑 × 玩家</td><td class="num rpos">+0.97</td><td>建筑随玩家累积</td></tr>
+          <tr><td>建筑 × 怪物</td><td class="num rpos">+0.76</td><td>同向增长</td></tr>
+          <tr><td>玩家 × 怪物</td><td class="num rpos">+0.83</td><td>刷怪随人数</td></tr>
+        </tbody>
+      </table>
+      <div class="note">SFPS 大部分时间饱和在 25，整体相关系数被稀释；掉帧是事件驱动（建造爆发），故"增量"比"总量"更能解释帧率波动。</div>
+    </div>
+    <div class="card">
+      <h2>掉帧明细（SFPS &lt; 10）</h2>
+      <table>
+        <thead><tr><th>时间</th><th class="num">SFPS</th><th class="num">人数</th><th class="num">怪</th><th class="num">建筑</th><th class="num">Δ建筑/5s</th></tr></thead>
+        <tbody id="diptbl"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <details class="tbl">
+    <summary>每分钟聚合数据表（无障碍视图）</summary>
+    <div class="inner">
+      <table>
+        <thead><tr><th>时间</th><th class="num">SFPS 最低</th><th class="num">人数峰值</th><th class="num">怪物峰值</th><th class="num">建筑累计</th></tr></thead>
+        <tbody id="minutetbl"></tbody>
+      </table>
+    </div>
+  </details>
+
+  <footer>数据源：F:\PXBuild\Insight\20260916\Log\X_DS_2101002\（LogXServerStat 行，extract_sfps.py 提取）。SFPS 目标帧率 25。</footer>
+</div>
+<div class="tooltip" id="tip"></div>
+
+<script src="sfps_corr_data.js"></script>
+<script>
+(function () {
+  "use strict";
+  var D = window.SFPS_DATA;
+  var pts = D.pts; // [minSinceStart, sfps, players, monsters, building]
+  var css = function (n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); };
+  var C = {};
+  function refreshColors() {
+    C = { grid: css("--grid"), axis: css("--axis"), muted: css("--muted"), ink2: css("--ink-2"),
+      surface: css("--surface"), crit: css("--critical"),
+      s: [css("--s-sfps"), css("--s-players"), css("--s-monsters"), css("--s-building")] };
+  }
+  refreshColors();
+
+  var T0 = 16 * 60 + 40 + 44 / 60; // minutes-of-day at t=0 (16:40:44)
+  function fmtClock(min) {
+    var t = T0 + min, h = Math.floor(t / 60) % 24, m = Math.floor(t % 60), s = Math.floor((t * 60) % 60);
+    return (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s;
+  }
+  function fmtHM(min) {
+    var t = T0 + min, h = Math.floor(t / 60) % 24, m = Math.floor(t % 60);
+    return (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m;
+  }
+
+  var panels = [
+    { key: 1, name: "SFPS", fmt: function (v) { return v.toFixed(2); }, ymax: 28, ticks: [0, 14, 25] },
+    { key: 2, name: "玩家数", fmt: function (v) { return v; }, ymax: 70, ticks: [0, 35, 70] },
+    { key: 3, name: "怪物数", fmt: function (v) { return v; }, ymax: 160, ticks: [0, 80, 160] },
+    { key: 4, name: "建筑数", fmt: function (v) { return v.toLocaleString(); }, ymax: 95000, ticks: [0, 47500, 95000] }
+  ];
+  var TMAX = pts[pts.length - 1][0];
+  var dips = pts.filter(function (p) { return p[1] < 10; });
+
+  // tiles
+  var sf = pts.map(function (p) { return p[1]; });
+  var stats = [
+    ["SFPS 均值", (sf.reduce(function (a, b) { return a + b; }, 0) / sf.length).toFixed(2), "目标 25"],
+    ["SFPS 最低", Math.min.apply(null, sf).toFixed(2), fmtClock(dips.length ? dips.reduce(function (a, p) { return p[1] < a[1] ? p : a; })[0] : 0)],
+    ["人数峰值", Math.max.apply(null, pts.map(function (p) { return p[2]; })), "16:40 时 0 人"],
+    ["怪物峰值", Math.max.apply(null, pts.map(function (p) { return p[3]; })), "均值 105"],
+    ["建筑总量", (pts[pts.length - 1][4] / 10000).toFixed(1) + "<small> 万</small>", "83 分钟 ×3.7（24807→92702）"]
+  ];
+  document.getElementById("tiles").innerHTML = stats.map(function (t) {
+    return '<div class="tile"><div class="k">' + t[0] + '</div><div class="v">' + t[1] + '</div><div class="s">' + t[2] + "</div></div>";
+  }).join("");
+  document.getElementById("meta-range").textContent = D.t0 + " → " + fmtClock(TMAX);
+
+  // dip table
+  document.getElementById("diptbl").innerHTML = dips.map(function (p, i) {
+    var prev = pts[pts.indexOf(p) - 1];
+    var d = prev ? p[4] - prev[4] : 0;
+    return "<tr><td>" + fmtClock(p[0]) + "</td><td class='num' style='color:var(--critical);font-weight:600'>" + p[1].toFixed(1) +
+      "</td><td class='num'>" + p[2] + "</td><td class='num'>" + p[3] + "</td><td class='num'>" + p[4].toLocaleString() +
+      "</td><td class='num'>" + (d > 0 ? "+" : "") + d.toLocaleString() + "</td></tr>";
+  }).join("");
+
+  // per-minute table
+  var byMin = {};
+  pts.forEach(function (p) {
+    var k = fmtHM(p[0]);
+    var a = byMin[k] || (byMin[k] = { f: Infinity, p: 0, m: 0, b: 0 });
+    a.f = Math.min(a.f, p[1]); a.p = Math.max(a.p, p[2]); a.m = Math.max(a.m, p[3]); a.b = p[4];
+  });
+  document.getElementById("minutetbl").innerHTML = Object.keys(byMin).map(function (k) {
+    var a = byMin[k];
+    return "<tr><td>" + k + "</td><td class='num'" + (a.f < 10 ? " style='color:var(--critical);font-weight:600'" : "") + ">" + a.f.toFixed(1) +
+      "</td><td class='num'>" + a.p + "</td><td class='num'>" + a.m + "</td><td class='num'>" + a.b.toLocaleString() + "</td></tr>";
+  }).join("");
+
+  // canvas setup
+  var canvases = panels.map(function (_, i) { return document.getElementById("c" + i); });
+  var dpr = Math.max(1, window.devicePixelRatio || 1);
+  function sizeCanvas(c) {
+    var r = c.getBoundingClientRect();
+    if (c.width !== Math.round(r.width * dpr) || c.height !== Math.round(r.height * dpr)) {
+      c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
+    }
+    return { w: r.width, h: r.height };
+  }
+  function xpix(v, w) { return 44 + (v / TMAX) * (w - 52); }
+  function ypix(v, ymax, h) { return 14 + (1 - v / ymax) * (h - 40); }
+
+  function draw(hoverIdx) {
+    panels.forEach(function (pn, pi) {
+      var c = canvases[pi], g = c.getContext("2d");
+      var dim = sizeCanvas(c);
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, dim.w, dim.h);
+      // grid + ticks
+      g.strokeStyle = C.grid; g.lineWidth = 1;
+      g.fillStyle = C.muted; g.font = "10.5px system-ui, sans-serif";
+      g.textAlign = "right"; g.textBaseline = "middle";
+      pn.ticks.forEach(function (t) {
+        var y = ypix(t, pn.ymax, dim.h);
+        g.beginPath(); g.moveTo(44, y); g.lineTo(dim.w - 8, y); g.stroke();
+        g.fillText(pn.key === 4 ? (t / 1000) + "k" : t, 40, y);
+      });
+      // baseline
+      g.strokeStyle = C.axis;
+      var yb = ypix(0, pn.ymax, dim.h);
+      g.beginPath(); g.moveTo(44, yb); g.lineTo(dim.w - 8, yb); g.stroke();
+      // target line (SFPS panel only)
+      if (pi === 0) {
+        g.strokeStyle = C.grid; g.setLineDash([4, 4]);
+        var yt = ypix(25, pn.ymax, dim.h);
+        g.beginPath(); g.moveTo(44, yt); g.lineTo(dim.w - 8, yt); g.stroke();
+        g.setLineDash([]);
+        g.textAlign = "left"; g.fillText("目标 25", dim.w - 52, yt - 7); g.textAlign = "right";
+      }
+      // x ticks on last panel
+      if (pi === 3) {
+        g.textAlign = "center"; g.textBaseline = "top";
+        for (var m = 0; m <= TMAX; m += 10) {
+          var xx = xpix(m, dim.w);
+          g.fillText(fmtHM(m), xx, yb + 5);
+        }
+        g.textAlign = "right"; g.textBaseline = "middle";
+      }
+      // series line
+      g.strokeStyle = C.s[pi]; g.lineWidth = 2; g.lineJoin = "round";
+      g.beginPath();
+      pts.forEach(function (p, i) {
+        var x = xpix(p[0], dim.w), y = ypix(p[pn.key], pn.ymax, dim.h);
+        i ? g.lineTo(x, y) : g.moveTo(x, y);
+      });
+      g.stroke();
+      // dip dots on SFPS panel
+      if (pi === 0) {
+        dips.forEach(function (p) {
+          var x = xpix(p[0], dim.w), y = ypix(p[1], pn.ymax, dim.h);
+          g.beginPath(); g.arc(x, y, 4, 0, 6.284);
+          g.fillStyle = C.crit; g.fill();
+          g.strokeStyle = C.surface; g.lineWidth = 2; g.stroke();
+        });
+      }
+      // hover marker
+      if (hoverIdx != null && hoverIdx >= 0) {
+        var p = pts[hoverIdx];
+        var x = xpix(p[0], dim.w), y = ypix(p[pn.key], pn.ymax, dim.h);
+        g.beginPath(); g.arc(x, y, 4.5, 0, 6.284);
+        g.fillStyle = C.s[pi]; g.fill();
+        g.strokeStyle = C.surface; g.lineWidth = 2; g.stroke();
+      }
+      // panel label: name + current value
+      var cur = pts[hoverIdx != null && hoverIdx >= 0 ? hoverIdx : pts.length - 1];
+      document.getElementById("l" + pi).innerHTML =
+        '<span class="chip" style="background:' + C.s[pi] + '"></span>' + pn.name +
+        ' <b>' + pn.fmt(cur[pn.key]) + "</b>";
+    });
+  }
+
+  // shared crosshair + tooltip
+  var tip = document.getElementById("tip");
+  var rows = [
+    { k: 1, name: "SFPS", chip: "--s-sfps" },
+    { k: 2, name: "玩家", chip: "--s-players" },
+    { k: 3, name: "怪物", chip: "--s-monsters" },
+    { k: 4, name: "建筑", chip: "--s-building" }
+  ];
+  canvases.forEach(function (c) {
+    c.addEventListener("mousemove", function (ev) {
+      var r = c.getBoundingClientRect();
+      var mx = ev.clientX - r.left;
+      var frac = Math.max(0, Math.min(1, (mx - 44) / (r.width - 52)));
+      var idx = Math.round(frac * TMAX / (TMAX / (pts.length - 1)));
+      idx = Math.max(0, Math.min(pts.length - 1, idx));
+      draw(idx);
+      var p = pts[idx];
+      var html = '<div class="tt">' + fmtClock(p[0]) + "</div>" + rows.map(function (rw) {
+        var v = p[rw.k], crit = rw.k === 1 && v < 10;
+        return '<div class="row' + (crit ? " crit" : "") + '"><span class="chip" style="background:var(' + rw.chip + ')"></span>' +
+          rw.name + "<em>" + (rw.k === 4 ? v.toLocaleString() : rw.k === 1 ? v.toFixed(2) : v) + "</em></div>";
+      }).join("");
+      tip.innerHTML = html;
+      tip.style.display = "block";
+      var tx = ev.clientX + 14, ty = ev.clientY + 12;
+      if (tx + tip.offsetWidth > window.innerWidth - 8) tx = ev.clientX - tip.offsetWidth - 14;
+      tip.style.left = tx + "px"; tip.style.top = ty + "px";
+    });
+    c.addEventListener("mouseleave", function () {
+      tip.style.display = "none";
+      draw(null);
+    });
+  });
+
+  window.addEventListener("resize", function () { draw(null); });
+  draw(null);
+})();
+</script>
+</body>
+</html>
