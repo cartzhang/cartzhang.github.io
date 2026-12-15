@@ -123,21 +123,34 @@
 </div>
 
 <script>
+
 const OWNER = "cartzhang";
 const REPO = "cartzhang.github.io";
-const BRANCH = "main";
 
 async function loadDocuments() {
     const docList = document.getElementById("docList");
 
     try {
+        // 第一步：自动获取仓库默认分支
+        const repoResponse = await fetch(
+            `https://api.github.com/repos/${OWNER}/${REPO}`
+        );
+
+        if (!repoResponse.ok) {
+            throw new Error(`仓库信息读取失败：HTTP ${repoResponse.status}`);
+        }
+
+        const repoInfo = await repoResponse.json();
+        const branch = repoInfo.default_branch;
+
+        // 第二步：读取 doc 目录
         const apiUrl =
-            `https://api.github.com/repos/${OWNER}/${REPO}/contents/doc?ref=${BRANCH}`;
+            `https://api.github.com/repos/${OWNER}/${REPO}/contents/doc?ref=${encodeURIComponent(branch)}`;
 
         const response = await fetch(apiUrl);
 
         if (!response.ok) {
-            throw new Error(`GitHub API 请求失败：${response.status}`);
+            throw new Error(`文档目录读取失败：HTTP ${response.status}`);
         }
 
         const files = await response.json();
@@ -148,21 +161,20 @@ async function loadDocuments() {
                 file.name.toLowerCase().endsWith(".html") &&
                 file.name.toLowerCase() !== "index.html"
             )
-            .sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
+            .sort((a, b) =>
+                a.name.localeCompare(b.name, "zh-CN")
+            );
 
         docList.innerHTML = "";
 
         if (htmlFiles.length === 0) {
-            docList.innerHTML =
-                '<div class="status">暂时没有找到 HTML 文档。</div>';
+            docList.textContent = "暂时没有找到 HTML 文档。";
             return;
         }
 
         htmlFiles.forEach(file => {
             const link = document.createElement("a");
             link.className = "doc-item";
-
-            // 直接链接到 GitHub Pages 发布后的 HTML 页面
             link.href = "./" + encodeURIComponent(file.name);
             link.target = "_blank";
             link.rel = "noopener";
@@ -179,20 +191,17 @@ async function loadDocuments() {
 
             link.appendChild(name);
             link.appendChild(meta);
-
             docList.appendChild(link);
         });
 
     } catch (error) {
-        console.error(error);
-
-        docList.innerHTML =
-            '<div class="status">文档加载失败，请稍后刷新页面。' +
-            '也可以检查 GitHub API 是否可访问。</div>';
+        console.error("文档加载失败：", error);
+        docList.textContent = error.message;
     }
 }
 
 loadDocuments();
+
 </script>
 
 </body>
