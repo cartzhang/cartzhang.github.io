@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>虚幻引擎原生 DS 内存泄漏排查复盘</title>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@300;400;500;700&family=Noto+Serif+SC:wght@500;700;900&display=swap">
+<style>
+  :root{
+    --ink:#0f172a; --ink-2:#334155; --ink-3:#64748b;
+    --line:#e2e8f0; --bg:#f5f7fa; --card:#ffffff;
+    --brand:#1d4ed8; --brand-soft:#eff4ff;
+    --teal:#0d9488; --amber:#b45309; --red:#b91c1c;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{
+    margin:0; background:var(--bg); color:var(--ink-2);
+    font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    font-size:16px; line-height:1.78; -webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--brand); text-decoration:none;}
+  a:hover{text-decoration:underline;}
+
+  /* ===== 头部 ===== */
+  .hero{
+    background:radial-gradient(1200px 400px at 12% -10%, #1e3a8a 0%, #0f172a 55%, #0b1220 100%);
+    color:#e6edf7; padding:64px 24px 52px; border-bottom:1px solid #0b1220;
+  }
+  .hero-inner{max-width:1080px; margin:0 auto;}
+  .kicker{
+    display:inline-block; font-size:12px; letter-spacing:.18em; text-transform:uppercase;
+    color:#7dd3fc; border:1px solid rgba(125,211,252,.35); border-radius:999px;
+    padding:4px 12px; margin-bottom:18px;
+  }
+  .hero h1{
+    font-family:"Noto Serif SC","Songti SC",Georgia,serif;
+    font-size:42px; line-height:1.25; margin:0 0 14px; color:#fff; font-weight:700;
+    letter-spacing:.5px;
+  }
+  .hero p.lead{margin:0 0 26px; color:#9fb0c9; font-size:16px; max-width:760px;}
+  .meta{display:flex; flex-wrap:wrap; gap:10px 14px; font-size:13.5px; color:#cbd5e1;}
+  .meta .chip{
+    background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.12);
+    border-radius:6px; padding:5px 11px;
+  }
+  .meta .chip b{color:#fff; font-weight:500;}
+
+  /* ===== 导航 ===== */
+  nav{
+    position:sticky; top:0; z-index:50;
+    background:rgba(255,255,255,.92); backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--line);
+  }
+  .nav-inner{
+    max-width:1080px; margin:0 auto; padding:0 24px;
+    display:flex; gap:4px; overflow-x:auto; scrollbar-width:none;
+  }
+  .nav-inner::-webkit-scrollbar{display:none;}
+  .nav-inner a{
+    flex:0 0 auto; padding:13px 12px; font-size:13.5px; color:var(--ink-3);
+    border-bottom:2px solid transparent; white-space:nowrap;
+  }
+  .nav-inner a:hover{color:var(--brand); text-decoration:none; border-bottom-color:#c7d2fe;}
+
+  /* ===== 主体 ===== */
+  main{max-width:1080px; margin:0 auto; padding:44px 24px 90px;}
+  section{margin-bottom:52px; scroll-margin-top:66px;}
+  h2{
+    font-family:"Noto Serif SC","Songti SC",Georgia,serif;
+    font-size:24px; color:var(--ink); margin:0 0 18px; font-weight:700;
+    display:flex; align-items:baseline; gap:12px;
+  }
+  h2 .num{
+    font-family:"Noto Sans SC",sans-serif; font-size:12px; font-weight:700;
+    color:var(--brand); background:var(--brand-soft); border-radius:6px;
+    padding:3px 9px; letter-spacing:.06em;
+  }
+  h3{font-size:16.5px; color:var(--ink); margin:26px 0 10px; font-weight:700;}
+  p{margin:0 0 14px;}
+  ul,ol{margin:0 0 16px; padding-left:22px;}
+  li{margin-bottom:8px;}
+  strong{color:var(--ink); font-weight:700;}
+  code{
+    font-family:"JetBrains Mono",Consolas,"Courier New",monospace;
+    font-size:.88em; background:#eef2f7; color:#0f3d91;
+    padding:2px 6px; border-radius:4px; word-break:break-word;
+  }
+
+  /* 结论块 */
+  .callout{
+    background:var(--card); border:1px solid var(--line); border-left:4px solid var(--red);
+    border-radius:10px; padding:22px 24px; box-shadow:0 1px 2px rgba(15,23,42,.04);
+  }
+  .callout p:last-child{margin-bottom:0;}
+  .callout .tag{
+    display:inline-block; font-size:12px; font-weight:700; color:var(--red);
+    background:#fef2f2; border-radius:5px; padding:2px 9px; margin-bottom:12px; letter-spacing:.05em;
+  }
+
+  /* 卡片网格 */
+  .grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:14px; margin:0 0 22px;}
+  .stat{
+    background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px;
+  }
+  .stat .k{display:block; font-size:12.5px; color:var(--ink-3); margin-bottom:6px;}
+  .stat .v{display:block; font-family:"Noto Serif SC",serif; font-size:24px; font-weight:700; color:var(--ink); line-height:1.2;}
+  .stat .v small{font-size:13px; font-weight:500; color:var(--ink-3); margin-left:3px;}
+
+  /* 表格 */
+  .table-wrap{overflow-x:auto; border:1px solid var(--line); border-radius:10px; background:var(--card); margin:0 0 20px;}
+  table{border-collapse:collapse; width:100%; font-size:14px; min-width:560px;}
+  th,td{padding:11px 14px; text-align:left; vertical-align:top; border-bottom:1px solid var(--line);}
+  th{background:#f8fafc; color:var(--ink); font-weight:700; font-size:13px; white-space:nowrap;}
+  tr:last-child td{border-bottom:none;}
+  td.num,th.num{white-space:nowrap; color:var(--ink-3); font-variant-numeric:tabular-nums;}
+  .sev{display:inline-block; font-size:12px; font-weight:700; padding:1px 7px; border-radius:4px;}
+  .sev.ok{color:#166534; background:#dcfce7;}
+  .sev.no{color:#9a3412; background:#ffedd5;}
+
+  /* 时间线 */
+  .timeline{list-style:none; margin:0; padding:0; position:relative;}
+  .timeline:before{
+    content:""; position:absolute; left:9px; top:6px; bottom:6px; width:1px; background:var(--line);
+  }
+  .timeline li{
+    position:relative; padding-left:34px; margin-bottom:22px;
+  }
+  .timeline li:before{
+    content:""; position:absolute; left:4px; top:9px; width:11px; height:11px;
+    border-radius:50%; background:#fff; border:2px solid var(--brand);
+  }
+  .timeline li.key:before{background:var(--red); border-color:var(--red);}
+  .timeline .date{
+    display:block; font-size:12.5px; font-weight:700; color:var(--brand); letter-spacing:.04em; margin-bottom:2px;
+  }
+  .timeline .hd{display:block; font-weight:700; color:var(--ink); margin-bottom:4px; font-size:15.5px;}
+  .timeline p{margin:0; font-size:14.5px; color:var(--ink-2);}
+
+  /* 代码块 */
+  pre{
+    background:#0f172a; color:#dbeafe; border-radius:10px; padding:18px 20px;
+    overflow-x:auto; font-family:"JetBrains Mono",Consolas,monospace; font-size:13px; line-height:1.7;
+    margin:0 0 20px;
+  }
+  pre .c{color:#7dd3fc;}
+
+  /* 四步链 */
+  .chain{list-style:none; margin:0 0 20px; padding:0; counter-reset:step;}
+  .chain li{
+    position:relative; background:var(--card); border:1px solid var(--line); border-radius:10px;
+    padding:14px 18px 14px 54px; margin-bottom:10px;
+  }
+  .chain li:before{
+    counter-increment:step; content:counter(step);
+    position:absolute; left:16px; top:15px; width:22px; height:22px; border-radius:50%;
+    background:var(--brand-soft); color:var(--brand); font-size:12.5px; font-weight:700;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .chain .loc{display:block; font-size:12.5px; color:var(--ink-3); margin-bottom:3px; font-family:Consolas,monospace;}
+
+  /* 图片 */
+  figure{margin:0 0 26px;}
+  figure img{
+    width:100%; display:block; border:1px solid var(--line); border-radius:10px; background:#fff;
+  }
+  figcaption{font-size:13px; color:var(--ink-3); margin-top:9px; line-height:1.6;}
+  figcaption b{color:var(--ink-2); font-weight:700;}
+
+  /* 引用 */
+  blockquote{
+    margin:0 0 18px; padding:12px 18px; border-left:3px solid #cbd5e1;
+    background:#f8fafc; color:var(--ink-2); font-size:14.5px; border-radius:0 8px 8px 0;
+  }
+  blockquote p:last-child{margin-bottom:0;}
+
+  /* 页脚 */
+  footer{
+    border-top:1px solid var(--line); background:#fff; padding:34px 24px 46px;
+  }
+  .foot-inner{max-width:1080px; margin:0 auto; font-size:13.5px; color:var(--ink-3);}
+  .foot-inner h3{font-size:14px; color:var(--ink); margin:0 0 12px;}
+  .foot-inner ul{margin:0 0 18px; padding-left:20px;}
+  .foot-inner .sign{font-size:12.5px; color:#94a3b8;}
+
+  @media (max-width:640px){
+    .hero{padding:44px 18px 38px;}
+    .hero h1{font-size:29px;}
+    main{padding:30px 18px 60px;}
+    h2{font-size:20px;}
+    body{font-size:15px;}
+  }
+  @media print{
+    nav{display:none;} .hero{background:#0f172a;} body{background:#fff;}
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-inner">
+    <span class="kicker">Postmortem · 引擎缺陷复盘</span>
+    <h1>虚幻引擎原生 DS 内存泄漏排查复盘</h1>
+    <p class="lead">从「一天漏 4G 却 Dump 照不出来」到定位 FRepChangelistState 析构顺序缺陷，并推动 Epic 将修复合入 UE6。</p>
+    <div class="meta">
+      <span class="chip"><span>排查人　</span><b>杨晓阳</b></span>
+      <span class="chip"><span>时间跨度　</span><b>2026-08-04 ~ 08-24（20 天）</b></span>
+      <span class="chip"><span>官方沟通　</span><b>持续至 2026-11</b></span>
+      <span class="chip"><span>性质　</span><b>引擎 vanilla bug</b></span>
+    </div>
+  </div>
+</header>
+
+<nav>
+  <div class="nav-inner">
+    <a href="#conclusion">结论</a>
+    <a href="#scale">量级</a>
+    <a href="#timeline">时间线</a>
+    <a href="#rootcause">根因</a>
+    <a href="#hypothesis">假设推演</a>
+    <a href="#fix">修复</a>
+    <a href="#verify">验证</a>
+    <a href="#official">对外推动</a>
+    <a href="#method">方法论</a>
+    <a href="#data">量化数据</a>
+    <a href="#team">协作</a>
+    <a href="#lessons">教训</a>
+  </div>
+</nav>
+
+<main>
+
+  <!-- ===== 结论 ===== -->
+  <section id="conclusion">
+    <h2><span class="num">01</span><span>结论</span></h2>
+    <div class="callout">
+      <span class="tag">根因定性</span>
+      <p>这是一起<strong>虚幻引擎原生 bug</strong>：<code>FRepChangelistState</code> 析构顺序缺陷，导致 FastArray 元素 shadow 里的嵌套堆分配（嵌套 TArray / FString / 嵌套 FastArray）从不被析构，永久泄漏。</p>
+      <p><strong>责任提交</strong>：Epic <code>905d6e274a57d</code>（2024-06-17，标题「Protect against FRepChangelistState double-free」），UE5.6 自带回归，<strong>非项目侧改动</strong>。</p>
+      <p><strong>修复方式</strong>：删掉一行 <code>StaticBuffer.Empty()</code>，保留 <code>~FRepStateStaticBuffer</code> 的 <code>Buffer = {}</code> 兜底；已提交 dev + release（commit <code>3c34e95</code> + <code>ca1980f</code>）。</p>
+      <p><strong>结果</strong>：线上内存回落为 0，基地、战区、大厅、夺金四处的该泄漏均已彻底修复。</p>
+    </div>
+  </section>
+
+  <!-- ===== 量级 ===== -->
+  <section id="scale">
+    <h2><span class="num">02</span><span>问题背景与量级</span></h2>
+    <div class="grid">
+      <div class="stat"><span class="k">大厅 DS 日均泄漏</span><span class="v">~4<small>G / 天</small></span></div>
+      <div class="stat"><span class="k">复盘口径（单进程）</span><span class="v">3.17<small>G / 天</small></span></div>
+      <div class="stat"><span class="k">单次上下线泄漏</span><span class="v">~50<small>KB</small></span></div>
+      <div class="stat"><span class="k">Dump 与 LLM 背离</span><span class="v">350<small>倍</small></span></div>
+    </div>
+    <p>2026-08-04 发现国服大厅 DS 仍在泄漏内存，平均一天 4G 左右。当天即拉取海外大厅 DS（ID 1001005，在线 28 人）的 LLM + Insights + ObjList + Timer + Tick 全套数据。</p>
+    <p>核心难点是一个反直觉矛盾：<strong>Dump 看不出泄漏</strong>（对象数正常、CountBytes 只有十几 M），但 LLM 持续增长到数百 M 级。这个矛盾贯穿排查始终，直到读到引擎源码里的一行注释才解开。</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>线上指标（1001005，8-04）</th><th class="num">数值</th></tr></thead>
+        <tbody>
+          <tr><td>IpNetDriver Total / Max</td><td class="num">89.358M / 109.280M</td></tr>
+          <tr><td>Property Condition Memory</td><td class="num">439,924</td></tr>
+          <tr><td>Push Model Memory</td><td class="num">924,164</td></tr>
+          <tr><td>战区 NetRepGraph 增长</td><td class="num">6.27MB → 486.08MB</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ===== 时间线 ===== -->
+  <section id="timeline">
+    <h2><span class="num">03</span><span>排查时间线</span></h2>
+    <ul class="timeline">
+      <li class="key">
+        <span class="date">8-04　阶段一 · 发现与方向修正</span>
+        <span class="hd">大厅 DS 根本不跑 ReplicationGraph</span>
+        <p>先按历史经验走 RepGraph 方向（2025 年 6 月 <code>ConnectionDormancyNode</code> 泄漏，曾按 Epic 建议改用 Lazy 策略）。比对两份 LLM 后发现大厅 CSV 里没有 <code>Networking/NetRepGraph</code> Tag——是两个不同的问题，历史方向作废。范围锁定 <code>NetObjReplicator</code>，并注意到「在线人数归零内存仍被占用」的特征。</p>
+      </li>
+      <li>
+        <span class="date">8-05 ~ 8-07　阶段二 · 开单与深度排查</span>
+        <span class="hd">明确 350 倍背离这条主线</span>
+        <p>开 TAPD 单「大厅DS内存泄漏——NetObjReplicator部分泄漏」。线上 <code>class=NetDriver</code> 有 1G 泄漏，但 <code>CountBytes</code> 只打印 100M；与 AI 结合代码、数据、业务逻辑反复分析，多个怀疑对象都因「应随 NetConnection 一起消亡」被排除。</p>
+      </li>
+      <li class="key">
+        <span class="date">8-09 ~ 8-12　阶段三 · 多级 Tag 细分</span>
+        <span class="hd">三级 Tag 锁定 CustomDelta</span>
+        <p>确立「同一 DS 多次快照对比」的方法：稳定基线 → 在线高峰 → 集中断线 + <code>GM_ForceGC</code>，看谁不回落。8-11 傅崇刚建议「多加 LLM，使劲缩小范围」，随后加了几十处 Tag。8-12 算出：CustomDelta 占 Replicate 的 88%，指向 FastArray delta 序列化路径。</p>
+        <pre>NetObjReplicator   3.39
+└─ Replicate       3.10
+   ├─ CustomDelta  2.72   <span class="c">&lt;- 真正在涨、真正泄漏</span>
+   ├─ Changelist    0.28
+   └─ Layout        0.10</pre>
+      </li>
+      <li>
+        <span class="date">8-13　阶段四 · 数据锁定，Dump 却照不出来</span>
+        <span class="hd">单人基线 0.29 → 0.70，单调涨、退不回</span>
+        <p>数据层面证据已强，dump 里 CustomDelta 的 Rank1 恒为 <code>XStorageInvRepProxyComp::ItemsArray</code>。但内网 release 三次 Dump 对比显示：空场后清理得很干净，完全体现不出泄漏。同期确认基地、战区不泄漏，大厅唯一大区别是关掉了 RepGraph——方向一度被再次引向 RepGraph。</p>
+      </li>
+      <li class="key">
+        <span class="date">8-17 ~ 8-19　阶段五 · 缩到 SharedShadow</span>
+        <span class="hd">开了 RepGraph 照样泄漏，正式放弃这条线</span>
+        <p>提交 <code>df0f3b0</code> + <code>568dafa</code> 继续细化 Tag，范围缩到 <code>CustomDelta/SharedShadow</code>（挂在 ChangelistMgr → <code>FCustomDeltaChangelistState</code> → <code>FDeltaArrayHistoryState</code>，靠 <code>CleanupStaleDormantReplicators</code> 每 10 秒清 Weak 失效 Key）。8-19 大厅强行开 RepGraph——照样泄漏，只能正面突破。</p>
+      </li>
+      <li class="key">
+        <span class="date">8-20　阶段六 · 本地复现与量化</span>
+        <span class="hd">本地纯净环境复现，量化 50K/次；发现所有 DS 都漏</span>
+        <p>本地 DS + 客户端稳定复现；与张朋举对着时间轴两边对照，定位到 leak 的 memory，指定区间 Leak 56KB 与 Tag 对得上。量化：1 次上下线 ≈ 50K → 2 万次 ≈ 1G，与线上一天 1~2G 数量级吻合。卡点是 Memory Insights 找得到 alloc 实例却看不到 call stack；周明解释为内存池机制。当天坏消息：战区 DS 亦复现，所有 DS 都泄漏。</p>
+      </li>
+      <li class="key">
+        <span class="date">8-21　阶段七 · 根因定性</span>
+        <span class="hd">读到 CountBytes 的注释，git blame 锁定 Epic 提交</span>
+        <blockquote><p>“Unfortunately, this won't track Custom Serialize structs or Custom Delta Serialize structs.”<br>—— <code>FRepStateStaticBuffer::CountBytes</code></p></blockquote>
+        <p>Dump 照不出来的根本原因不是「孤儿对象逃出容器」，而是 CountBytes 本身有盲区：custom-delta 的 FastArray 属性在顶层布局里被跳过，item 内部嵌套 TArray 的 shadow 内存根本不会被计数。350 倍背离无需额外假设。随后 git blame 锁定 <code>905d6e274a57d</code>，根因定性。</p>
+      </li>
+      <li class="key">
+        <span class="date">8-22　阶段八 · VS 实验证实 + 修复提交</span>
+        <span class="hd">8768 没命中、8771 命中，因果链闭合</span>
+        <p>逐行核对 UE 5.6.1 源码后，在 <code>~FRepStateStaticBuffer</code> 同时下两个断点：8768（<code>DestructProperties</code>）<strong>没命中</strong> → 守卫为假、释放被跳过；8771（<code>Buffer = {}</code>）命中 → 析构确实走到了。强静态推断升级为「已运行时证实」。15:23 提交修复，dev 与 release 都提，自评「95% 以上概率能解决问题」。</p>
+      </li>
+      <li>
+        <span class="date">8-24　阶段九 · 结案</span>
+        <span class="hd">内网 LLM 回落到 0，正式结案</span>
+        <p>精炼表述：FastArray 套 FXItemData 这类 NestedStruct 会漏、套 int 不会漏——对象释放后 RepShadowBuffer 少调了一次 <code>DestructProperties</code>。清理 8-05 以来十几次临时引擎提交，只保留定位用的唯一 LLM Tag。泄漏单子早已关闭，当天才算正式结案，随后安排复测。</p>
+      </li>
+    </ul>
+  </section>
+
+  <!-- ===== 根因 ===== -->
+  <section id="rootcause">
+    <h2><span class="num">04</span><span>根因分析（四步链）</span></h2>
+    <ol class="chain">
+      <li>
+        <span class="loc">RepLayout.cpp:1202　~FRepChangelistState</span>
+        <span>先 <code>CustomDeltaChangelistState = nullptr;</code>，后跟 <code>StaticBuffer.Empty();</code></span>
+      </li>
+      <li>
+        <span class="loc">RepLayout.h:417　FRepStateStaticBuffer::Empty()</span>
+        <span>仅一行 <code>Buffer.Empty();</code>，只清裸字节，<strong>没有任何 DestructProperties</strong></span>
+      </li>
+      <li>
+        <span class="loc">RepLayout.cpp:8764　~FRepStateStaticBuffer</span>
+        <span>守卫 <code>if (Buffer.Num() &gt; 0)</code> 被第 1 步清成 0 后为假，<code>DestructProperties</code> 被整段跳过</span>
+      </li>
+      <li>
+        <span class="loc">RepLayout.cpp:7648　FRepLayout::DestructProperties</span>
+        <span>逐 Parent 调 <code>DestroyValue</code> 递归释放嵌套容器——被跳过了，嵌套容器永久泄漏</span>
+      </li>
+    </ol>
+    <h3>为什么会写成这样</h3>
+    <p>提交者的意图是「防 double-free 的防御性加固」（完整 diff 还包含 <code>~FRepSerializationSharedInfo</code> 新增析构、几个成员默认初始化，注释写着 <em>Explicitly reset members to improve resilience to double-destruction</em>）。他在 <code>~FRepChangelistState</code> 里写 <code>StaticBuffer.Empty()</code>，合理推断是以为 <code>Empty()</code> 会连属性一起清干净——但自己刚写的 <code>Empty()</code> 实现并没做到。这是典型的<strong>「名字承诺 vs 实现不符」</strong>。</p>
+    <h3>为什么线上积了这么久</h3>
+    <p>UE 常规 DS 场景上下线次数没这么频繁、DS 持久时间没这么长。一次上下线 50KB 量级的低频泄漏，在短平快战局里并不显著，因此 Epic 与其他 DS 使用者也不容易注意到。</p>
+  </section>
+
+  <!-- ===== 假设 ===== -->
+  <section id="hypothesis">
+    <h2><span class="num">05</span><span>假设演进与推翻</span></h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>#</th><th>假设</th><th>提出</th><th>结论</th><th>依据</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>H1</td><td>RepGraph ConnectionDormancyNode 不 TearDown</td><td class="num">8-04</td><td><span class="sev no">推翻</span></td><td>大厅不跑 RepGraph，CSV 无 NetRepGraph Tag</td></tr>
+          <tr><td>H2</td><td>业务代码导致 NetObjReplicator 泄漏</td><td class="num">8-07</td><td><span class="sev no">推翻</span></td><td>怀疑对象都随 NetConnection 消亡，不符合持续增长</td></tr>
+          <tr><td>H3</td><td>RepGraph 是根因（关了才漏）</td><td class="num">8-13~8-19</td><td><span class="sev no">推翻</span></td><td>大厅开了 RepGraph 照样泄漏</td></tr>
+          <tr><td>H4</td><td>FNetSerializeCB 泄漏</td><td class="num">8-20</td><td><span class="sev no">排除</span></td><td>栈上临时变量，生命周期不对</td></tr>
+          <tr><td>H5</td><td>Dump 能体现泄漏</td><td class="num">8-13</td><td><span class="sev no">推翻</span></td><td>CountBytes 有盲区（引擎注释证实）</td></tr>
+          <tr><td>H6</td><td>只有大厅漏，基地战区不漏</td><td class="num">8-20</td><td><span class="sev no">推翻</span></td><td>战区 DS 也复现，所有 DS 都漏</td></tr>
+          <tr><td>H7</td><td>是业务代码 FastArray 的问题</td><td class="num">8-21</td><td><span class="sev no">推翻</span></td><td>GAS 的 AbilitySystemComp 也漏，是引擎 vanilla bug</td></tr>
+          <tr><td>H8</td><td>FRepChangelistState 析构顺序缺陷</td><td class="num">8-21</td><td><span class="sev ok">确认</span></td><td>git blame 锁定 Epic commit + VS 实验证伪守卫</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>H5 的推翻是最关键的一次认知修正：<strong>Dump 看不出泄漏 ≠ 没有泄漏</strong>。每个假设被证伪，搜索空间就收窄一次。</p>
+  </section>
+
+  <!-- ===== 修复 ===== -->
+  <section id="fix">
+    <h2><span class="num">06</span><span>修复方案与影响面</span></h2>
+    <p><strong>修复</strong>：删掉 <code>~FRepChangelistState</code> 里的 <code>StaticBuffer.Empty()</code>，保留 <code>~FRepStateStaticBuffer</code> 的 <code>Buffer = {}</code> 兜底。</p>
+    <p><strong>提交</strong>：<code>3c34e95c07e516a2c2f82b451aa850fb1b6a714c</code>、<code>ca1980f0bb81679a652e31de8580db57b6e3dee2</code>——dev 与 release 均已提交。</p>
+    <ul>
+      <li>所有采用 <strong>legacy replication</strong> 的原生 DS 都存在此问题，只是显著度不同。</li>
+      <li><strong>Iris 不受影响</strong>：<code>FRepChangelistState</code>、<code>FRepStateStaticBuffer</code>、<code>FRepLayout::DeltaSerializeFastArrayProperty</code> 三个当事人全在 legacy replication，Iris 通过 <code>IrisFastArraySerializer</code> / <code>FastArrayReplicationFragment</code> 传递，不接触影子缓冲区。</li>
+      <li>已在 UDN 上向官方补充说明：这是仅限 legacy 复制的遗留问题；虽然 Iris 是 UE 网络的方向，但在用 legacy 的项目与服务器仍会持续累积该泄漏，希望修复被合入。</li>
+    </ul>
+  </section>
+
+  <!-- ===== 验证 ===== -->
+  <section id="verify">
+    <h2><span class="num">07</span><span>验证结果</span></h2>
+    <p><strong>节奏</strong>：8-27 晚东南亚线上更新 → 8-28 上午回测，大厅与战区都取 LLM 数据。修复前/后的对比非常直观：</p>
+    <figure>
+      <img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/MDxWbDIppoxGXBxchCZcK8JmnCd" alt="修复前后 Networking/NetObjReplicator 与 SharedShadow 趋势对比">
+      <figcaption><b>图 1</b>　NetObjReplicator 与 SharedShadow：修复前持续爬升至数千，修复后回落为 0。</figcaption>
+    </figure>
+    <figure>
+      <img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/H4HAbPHwfomGg7xa1nFcjK1Knqc" alt="POD 内存：修复前约 23.5GB 波动，修复后约 2.5GB 且持续下降">
+      <figcaption><b>图 2</b>　POD 内存监控：修复前约 23.5GB 量级波动并持续爬升，修复后降至约 2.5GB 且继续下降。</figcaption>
+    </figure>
+    <ul>
+      <li>线上 <code>NetObjReplicator</code> 与 <code>Replicate/CustomDelta/SharedShadow</code> 指标<strong>直接回落为 0</strong>，原有持续爬升完全消失。</li>
+      <li>更长时间周期（数天，截至 8-31 早）观察：波峰基本出现在晚 23 点，只有几十兆量级。</li>
+      <li>内网 dev / release 大厅 LLM 能看到回落到 0；GameState 这类永久驻场物体随时间有占用提升但有上限，不属泄漏。</li>
+      <li><strong>确认范围</strong>：基地、战区、大厅、夺金的该内存泄漏已被彻底修复。</li>
+      <li><strong>残留</strong>：业务侧可能仍有小量泄漏（推测在业务代码），量级很小，非本次关注范围。</li>
+    </ul>
+  </section>
+
+  <!-- ===== 对外 ===== -->
+  <section id="official">
+    <h2><span class="num">08</span><span>对外推动（UDN → Epic）</span></h2>
+    <ul>
+      <li>修复完成后在 UDN 用英文发帖，绕过 Epic 中国，直接对接 Epic 网络同步方向的引擎工程师（论坛账号 akoumandarakis），并附上举证。</li>
+      <li>期间与官方核对了几轮，同时确认 2024 年之后该问题一直存在，截止最新 5.8 代码也未修复。</li>
+      <li><strong>最新进展（2026-11）</strong>：虚幻官方已证实这个存在两年多的问题，并按同一修复方法同步到 <strong>UE6 main 分支</strong>；但未回补到 UE5，推测其重心已全面转向 UE6。</li>
+    </ul>
+  </section>
+
+  <!-- ===== 方法论 ===== -->
+  <section id="method">
+    <h2><span class="num">09</span><span>方法论提炼</span></h2>
+    <ol>
+      <li><strong>否定式排除优先</strong>：RepGraph、FNetSerializeCB、业务代码 FastArray 全部走完，才收敛到唯一根因。</li>
+      <li><strong>生命周期归属分析</strong>：判断泄漏对象是否依附于连接/账号生命周期；「理应随连接消亡」却仍增长的，说明持有关系不在预期处。</li>
+      <li><strong>差集定位</strong>：开/关 RepGraph 对比、基地战区 vs 大厅对比，用差异缩小范围（但要警惕差异不等于根因）。</li>
+      <li><strong>交叉验证</strong>：LLM / Dump / Memory Insights / VS 调试四路互证；工具间数据背离时，不要轻易否定任何一方，可能是工具本身有盲区。</li>
+      <li><strong>多级 Tag 细分</strong>：<code>NetObjReplicator → Replicate → CustomDelta → SharedShadow</code>，逐级下沉并算贡献占比（88% 这个数字直接指明了方向）。</li>
+      <li><strong>同一 DS 多次快照对比</strong>：基线 → 在线高峰 → 集中断线 + GC 后，谁不回落谁就是泄漏点。</li>
+      <li><strong>git blame 锁定责任提交</strong>：把「怀疑」变成「证实」，同时看清提交者意图与实际效果的错位。</li>
+      <li><strong>本地纯净环境复现</strong>：线上改引擎→打包→布版→验证一个周期一天以上；本地 DS + 无头客户端是打开 callstack 困境的钥匙。</li>
+      <li><strong>可信度判据</strong>：一个根因能解释全部六个线上现象（只漏 FastArray、只漏含嵌套容器的、Dump 照不到、空场+GC 不回落、全模式泄漏、每会话 50-60KB），且无一条需要额外假设——这是强信号。</li>
+    </ol>
+  </section>
+
+  <!-- ===== 数据 ===== -->
+  <section id="data">
+    <h2><span class="num">10</span><span>量化数据汇总</span></h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>指标</th><th>值</th><th class="num">时间 / 来源</th></tr></thead>
+        <tbody>
+          <tr><td>大厅 DS 日均泄漏</td><td>~4G（复盘口径 3.17G/进程/天）</td><td class="num">8-04</td></tr>
+          <tr><td>CustomDelta 占 Replicate</td><td>88%（2.72 / 3.10）</td><td class="num">8-12</td></tr>
+          <tr><td>单人基线泄漏</td><td>0.29 → 0.70（单调涨、退不回）</td><td class="num">8-13</td></tr>
+          <tr><td>本地复现 Leak</td><td>56KB（指定区间）</td><td class="num">8-20</td></tr>
+          <tr><td>单次上下线泄漏</td><td>~50K</td><td class="num">8-20</td></tr>
+          <tr><td>推算 20000 次上下线</td><td>~1G</td><td class="num">8-20</td></tr>
+          <tr><td>共享 ChangelistMgr / per-Replicator</td><td>481KB / 111KB（4 倍）</td><td class="num">8-10 内网样本</td></tr>
+          <tr><td>修复后 POD 内存</td><td>23.5GB → 约 2.5GB</td><td class="num">8-28</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ===== 协作 ===== -->
+  <section id="team">
+    <h2><span class="num">11</span><span>协作分工</span></h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>成员</th><th>角色</th><th>关键贡献</th></tr></thead>
+        <tbody>
+          <tr><td>杨晓阳</td><td>主排查者</td><td>全程主导：引擎修改、LLM 细分、本地复现、VS 实验、根因定性、修复提交、UDN 沟通</td></tr>
+          <tr><td>周明</td><td>网络同步专家</td><td>内存池机制解释（callstack 看不到的原因）、insights 丢数据判断</td></tr>
+          <tr><td>李明</td><td>经验判断</td><td>「还是网络复制有泄漏」、GM_DumpNetObjReplicatorMemory 结论追问、「换 iris 后应该没这个泄漏」</td></tr>
+          <tr><td>张朋举</td><td>本地调试搭档 + 协调者</td><td>与杨晓阳对照时间轴定位 leak memory、怀疑内存池机制</td></tr>
+          <tr><td>傅崇刚</td><td>建议者</td><td>推动「多加 LLM、使劲缩小范围」</td></tr>
+          <tr><td>武兵 / 姚舜禹</td><td>DS 部署</td><td>dev / release / QA 服打包布版</td></tr>
+          <tr><td>吕书顺</td><td>线上执行</td><td>Insights 自动上传脚本、线上 GM 命令执行</td></tr>
+          <tr><td>张震</td><td>QA</td><td>泄漏单子关闭、复测安排</td></tr>
+          <tr><td>AI 助手（CC / Claude Code）</td><td>源码分析</td><td>git blame、源码逐行核对、推理链构建、独立复核</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ===== 教训 ===== -->
+  <section id="lessons">
+    <h2><span class="num">12</span><span>可复用的教训</span></h2>
+    <ol>
+      <li><strong>CountBytes 有盲区</strong>——不能完全依赖 Dump。custom-delta FastArray 的 shadow 内存在 CountBytes 里被引擎设计跳过。</li>
+      <li><strong>析构顺序缺陷极隐蔽</strong>——<code>Empty()</code> 名字暗示「清空」，实际只清字节不析构属性；连作者本人也误解了它的行为。</li>
+      <li><strong>本地纯净环境是突破口</strong>——线上干扰多、周期长；本地能稳定复现并实时调试。</li>
+      <li><strong>git blame 是利器</strong>——锁定责任提交后，因果链从「怀疑」变「证实」，提交者意图与实际效果都清晰。</li>
+      <li><strong>「单一根因解释全部现象」是可信的强信号</strong>——多假设才能解释的现象，往往说明还没找到真根因。</li>
+    </ol>
+  </section>
+
+</main>
+
+<footer>
+  <div class="foot-inner">
+    <h3>参考资料</h3>
+    <ul>
+      <li>内部复盘文档：<a href="https://bytedance.feishu.cn/wiki/Yo3YwmEuqiDuHTkJWwwcNPOgnUd" target="_blank" rel="noopener">虚幻引擎原生DS内存泄漏Bug排查复盘</a>（杨晓阳，2026-08-24）</li>
+      <li>讨论群：<span>【OB1线上】大厅DS内存泄漏讨论群</span></li>
+      <li>相关群：<span>【OB1】基地2期-大厅DS+原清档处理</span></li>
+      <li>Epic 责任提交：<a href="https://github.com/EpicGames/UnrealEngine/commit/905d6e274a57dcdeab88621ea5f8a471932ba4c2" target="_blank" rel="noopener">905d6e274a57d「Protect against FRepChangelistState double-free」</a></li>
+    </ul>
+    <p class="sign">整理于 2026-12-15　·　内容以内部复盘文档与泄漏群记录为准</p>
+  </div>
+</footer>
+
+</body>
+</html>
